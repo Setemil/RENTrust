@@ -23,9 +23,11 @@ export const env = {
   // need the visitor's real IP, which only comes through when this matches the host. 0 locally.
   trustProxy: Number(process.env.TRUST_PROXY) || 0,
   // Email through Resend. Both are needed: EMAIL_FROM must be on a domain verified in Resend,
-  // e.g. "RENTrust <no-reply@mail.rentrust.ng>". Without them, email is simulated.
+  // e.g. "RENTrust <mail@rentrust.ng>". Without them, email is simulated.
   resendApiKey: process.env.RESEND_API_KEY || "",
   emailFrom: process.env.EMAIL_FROM || "",
+  // Where replies go. The sending address has no inbox, so point this at one people read.
+  emailReplyTo: process.env.EMAIL_REPLY_TO || "",
   // Phone codes through Termii (termii.com). The base URL is shown on your Termii dashboard.
   // SMS needs a sender ID Termii has approved; WhatsApp needs a WhatsApp device and an approved
   // authentication template (both IDs are on the dashboard). Either route can be on alone.

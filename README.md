@@ -162,6 +162,7 @@ A full loop: sign in as the renter and show interest in a Bola Adeyemi listing. 
 | `REPORT_DELAY_MS` | Delay before the simulated character report is ready | `4000` |
 | `TEST_MODE` | Show codes and links on screen when they can't be sent. On locally; set `true` on a host for a beta. | on locally |
 | `RESEND_API_KEY`, `EMAIL_FROM` | Real email through Resend | empty (simulated) |
+| `EMAIL_REPLY_TO` | Where replies to those emails go | empty |
 | `TERMII_API_KEY`, `TERMII_BASE_URL` | Phone codes through Termii | empty (simulated); base URL `https://v4.api.termii.com` |
 | `TERMII_SENDER_ID` | Phone codes by SMS (an approved sender ID) | empty (SMS off) |
 | `TERMII_WHATSAPP_DEVICE_ID`, `TERMII_WHATSAPP_TEMPLATE_ID` | Phone codes by WhatsApp (an approved authentication template) | empty (WhatsApp off) |

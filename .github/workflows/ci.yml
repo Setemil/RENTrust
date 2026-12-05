@@ -1,10 +1,10 @@
-# Checks every push to alpha and every pull request: the API type-checks, builds and passes the
+# Checks every push to alpha (staging) and main (production) and every pull request: the API type-checks, builds and passes the
 # smoke test against a real Postgres, and the web app builds.
 name: CI
 
 on:
   push:
-    branches: [alpha]
+    branches: [alpha, main]
   pull_request:
 
 # Read-only: CI never needs to write to the repository.

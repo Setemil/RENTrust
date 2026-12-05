@@ -1,9 +1,11 @@
 // End-to-end check of every API feature: sign-up, checks, properties, moderation, marketplace,
 // interests, notifications and admin. Run it with `npm run smoke` (see smoke.sh), which gives it
 // a fresh throwaway database. When you add a feature, add its checks at the bottom.
+import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { promisify } from 'node:util';
 // A fake Termii (smoke.sh points TERMII_BASE_URL here). It keeps every message it is asked to send;
 // set termiiFails to make it refuse the next one the way Termii does.
 const termii=[]; let termiiFails=false;
@@ -153,6 +155,17 @@ const pu2=(await call('/auth/register',{method:'POST',body:{email:'phone2'+Date.
 termiiFails=true; r=await call('/account/otp/send',{method:'POST',token:pu2,body:{channel:'PHONE'}});
 ok('Termii refusal shows a retry message',r.status===502&&r.data.error.code==='PHONE_NOT_SENT'&&/SMS instead/.test(r.data.error.message),r);
 r=await call('/account/otp/send',{method:'POST',token:pu2,body:{channel:'PHONE',via:'SMS'}}); ok('+234 numbers are accepted',r.status===200&&termii.at(-1).body.to==='2348050000001',termii.at(-1).body);
+// granting admin from the command line
+// Async on purpose: blocking here would let the server drop fetch's idle connection unnoticed.
+const grant=a=>promisify(execFile)('npx',['tsx','scripts/grantAdmin.ts',a]).then(({stdout})=>({ok:true,out:stdout}),e=>({ok:false,out:e.stderr}));
+const ge=`grant${Date.now()}@example.test`;
+r=await call('/auth/register',{method:'POST',body:{email:ge,phone:'0807'+String(Date.now()).slice(-7),password:'password123',role:'SEEKER',profile:{firstName:'Gia',lastName:'Grant'}}}); const gu=r.data.token;
+let g=await grant(ge); ok('admin grant needs a confirmed email',!g.ok&&/has not confirmed/.test(g.out),g);
+r=await call('/account/otp/send',{method:'POST',token:gu,body:{channel:'EMAIL'}}); await call('/account/otp/verify',{method:'POST',token:gu,body:{channel:'EMAIL',code:r.data.testCode}});
+g=await grant(ge); ok('admin grant',g.ok&&/is now an admin/.test(g.out),g);
+r=await call('/admin/overview',{token:gu}); ok('granted account reaches admin',r.status===200,r);
+g=await grant(ge); ok('admin grant twice is harmless',g.ok&&/already an admin/.test(g.out),g);
+r=await call('/admin/audit?entityType=User',{token:admin}); ok('admin grant is audited',r.data.entries.some(e=>e.action==='user.admin_granted'),r.data.entries?.slice(0,3));
 fakeTermii.close();
 // the server log (smoke.sh saves it to SERVER_LOG)
 if(process.env.SERVER_LOG){

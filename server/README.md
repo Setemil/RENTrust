@@ -19,7 +19,7 @@ server/
 │   └── admin/          staff: review checks, moderate listings, users, audit log
 ├── shared/       Small tools every feature uses (listed below)
 ├── prisma/       schema.prisma, migrations, seed.ts
-└── scripts/      smoke test and audit-chain check
+└── scripts/      smoke test, audit-chain check, admin grant
 ```
 
 Each feature folder has the same two files, plus helpers only when it needs them:
@@ -129,4 +129,5 @@ Adding a URL to an existing feature is steps 4 and 5, plus one line in that feat
 | `npm run audit:verify` | Check that no audit row has been altered |
 | `npm run db:migrate` | Create and apply a migration after changing `schema.prisma` |
 | `npm run db:seed` | Add roles, test accounts and test listings |
+| `npm run admin:grant -- <email>` | Make a signed-up account an admin |
 | `npm run db:reset` | Wipe the database, re-apply migrations and re-seed |

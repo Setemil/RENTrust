@@ -1,6 +1,14 @@
 # Deploy to Railway
 
-RENTrust runs on Railway as one project with three services: the **database**, the **server** (API) and the **web** app. Each push to `alpha` redeploys whichever of the server or web folders changed.
+RENTrust runs on Railway as one project with two environments, each with its own **database**, **server** (API) and **web** app:
+
+| | Production | Staging |
+| --- | --- | --- |
+| Deploys from | `main` | `alpha` |
+| Web | `https://rentrust.ng` | `https://staging.rentrust.ng` |
+| API | `https://api.rentrust.ng` | `https://api-staging.rentrust.ng` |
+
+A push to a branch redeploys whichever of the server or web folders changed, in that branch's environment. Sections 1 to 5 build one environment; do them in staging, then repeat in production with the differences in [section 6](#6-staging-and-production). Sections 7 and 8 put the domain and email on top.
 
 Railway builds each service with `npm run build` and starts it with `npm start`, from that folder's `package.json`. The server's `start` applies any new database migrations before it starts, so database changes go out with the code. What you set up by hand is the services, a few settings and the variables.
 
@@ -16,7 +24,7 @@ There is no `railway.json` in the repo. Railway has deprecated those files and n
 1. **Create → GitHub Repo → RENTrust.** Rename the service to `server`.
 2. In the service's **Settings**:
    - **Root Directory:** `/server`
-   - **Branch:** `alpha`
+   - **Branch:** `alpha` in staging, `main` in production
    - **Watch Paths:** `/server/**`, so the server only redeploys when its own folder changes
    - **Healthcheck Path:** `/api/v1/health`, so Railway only switches traffic to a new version once it answers
 3. In **Variables**, add:
@@ -30,7 +38,8 @@ There is no `railway.json` in the repo. Railway has deprecated those files and n
    | `PORT` | `8080` |
    | `CLIENT_URL` | Fill in after step 3, with the web service's address |
    | `RESEND_API_KEY` | A Resend key with **Sending access** only |
-   | `EMAIL_FROM` | For example `RENTrust <no-reply@mail.rentrust.ng>`. The domain must be verified in Resend, or every email is refused. |
+   | `EMAIL_FROM` | `RENTrust <mail@rentrust.ng>`. The domain must be verified in Resend ([section 8](#8-email)), or every email is refused. |
+   | `EMAIL_REPLY_TO` | `contact@rentrust.ng`, so replies reach a person |
    | `TERMII_API_KEY`, `TERMII_BASE_URL` | From Termii → Settings → API token. The base URL is shown on the Termii dashboard (for example `https://v4.api.termii.com`). |
    | `TERMII_SENDER_ID` | For SMS codes: a sender ID Termii has approved (Termii → Sender ID). Leave empty until it shows "active". |
    | `TERMII_WHATSAPP_DEVICE_ID`, `TERMII_WHATSAPP_TEMPLATE_ID` | For WhatsApp codes: the device ID (Termii → WhatsApp → Manage device) and the ID of an approved **authentication** template whose only variable is the code |
@@ -44,13 +53,13 @@ There is no `railway.json` in the repo. Railway has deprecated those files and n
 1. **Create → GitHub Repo → RENTrust** again. Rename this service to `web`.
 2. In **Settings**:
    - **Root Directory:** `/web`
-   - **Branch:** `alpha`
+   - **Branch:** `alpha` in staging, `main` in production
    - **Watch Paths:** `/web/**`
 3. In **Variables**, add `PORT` = `8080`, and `VITE_API_URL` set to the server's address plus `/api/v1`, for example `https://server-production-1234.up.railway.app/api/v1`. It is baked in when the app is built, so redeploy the web service after changing it.
 4. **Settings → Networking → Generate Domain**, with port **8080**.
 5. Go back to the **server's** variables and set `CLIENT_URL` to the web address, starting with `https://` and with no slash at the end, for example `https://web-production-1234.up.railway.app`. Without it, the browser refuses the app's calls to the API.
 
-## 4. Add the test accounts (once)
+## 4. Add the test accounts (staging only, once)
 
 Install the Railway CLI (`npm i -g @railway/cli`), then from the repo:
 
@@ -63,7 +72,7 @@ railway link
 ```
 
 ```bash
-railway ssh --service server
+railway ssh --service server --environment staging
 ```
 
 Inside that shell, run:
@@ -78,16 +87,96 @@ Never run the seed on a database real people use: it adds test accounts that any
 
 Open the web address, sign in as `renter@rentrust.test` with your `SEED_PASSWORD`, and run the full loop from the [main README](../README.md#testing-the-mvp).
 
+## 6. Staging and production
+
+Switch environment with the menu at the top of the Railway project. Each environment keeps its own services, settings and variables.
+
+| Setting | Production | Staging |
+| --- | --- | --- |
+| **Branch** (server and web) | `main` | `alpha` |
+| `DATABASE_URL` | that environment's own `Postgres` | that environment's own `Postgres` |
+| `JWT_SECRET` | its own random value | a different one |
+| `CLIENT_URL` (server) | `https://rentrust.ng` | `https://staging.rentrust.ng` |
+| `VITE_API_URL` (web) | `https://api.rentrust.ng/api/v1` | `https://api-staging.rentrust.ng/api/v1` |
+| `EMAIL_FROM` (server) | `RENTrust <mail@rentrust.ng>` | `RENTrust Staging <mail@rentrust.ng>` |
+| `RESEND_API_KEY` (server) | its own key | a different key |
+| `TEST_MODE` (server) | `false` | `true` |
+| `NOINDEX` (web) | leave unset | `true`, to keep staging out of search engines |
+| Test accounts (section 4) | **never** | yes |
+
+Production was deployed before this split. Before real people use it, check its database for `@rentrust.test` accounts. If it has them and holds nothing real, delete that `Postgres` service and add a fresh one.
+
+**Releasing:** work lands on `alpha`, you check it on staging, then merge `alpha` into `main` with a pull request. To stop a broken build from deploying, turn on **Wait for CI** in each service's settings.
+
+**First production admin:** sign up at `https://rentrust.ng/signup`, confirm your email, then open a shell on the production server:
+
+```bash
+railway ssh --service server --environment production
+```
+
+Inside it, run this once for each admin:
+
+```bash
+npm run admin:grant -- setemi.loye@rentrust.ng
+```
+
+## 7. The domain
+
+`rentrust.ng` is registered with GO54. Its DNS is run by Cloudflare (free).
+
+1. Sign up to Cloudflare with `rentrust.org@gmail.com`, then **Add a domain** → `rentrust.ng` → the Free plan.
+2. In GO54, replace the domain's nameservers with the two Cloudflare shows. Wait until Cloudflare marks the domain **Active**.
+3. In Railway, open each service's **Settings → Networking → Custom Domain** and add its address, with port **8080**: `rentrust.ng` (production web), `api.rentrust.ng` (production server), `staging.rentrust.ng` (staging web), `api-staging.rentrust.ng` (staging server).
+4. For each one, Railway shows a **CNAME** and a **TXT** record. Copy both into Cloudflare → **DNS**. Set every CNAME to **DNS only** (grey cloud). Proxying adds a second hop, which would break `TRUST_PROXY=1`.
+5. Send `www` to the bare domain, because the API accepts only one web address. In Cloudflare add an **A** record `www` → `192.0.2.1`, **Proxied**, then under **Rules → Redirect Rules** use the "Redirect from WWW to root" template.
+6. Update `CLIENT_URL` and `VITE_API_URL` (section 6) and redeploy. `VITE_API_URL` only takes effect when the web app is rebuilt.
+
+## 8. Email
+
+Two services share the domain. **Zoho Mail** holds the inboxes people read. **Resend** sends the app's own email (codes, reset links, notifications). All their DNS records go in Cloudflare.
+
+### Inboxes (Zoho Mail)
+
+1. Sign up for Zoho Mail's **Forever Free** plan with the custom domain `rentrust.ng`. It allows five mailboxes, read on the web or in Zoho's app. It is offered only in some data centres (the US, EU and India ones); if it isn't shown, try signing up at `zoho.eu`. For Apple Mail, Outlook or Gmail apps (IMAP), you need the paid Mail Lite plan.
+2. Add the verification, **MX**, **SPF** and **DKIM** records Zoho shows. Leave Cloudflare's own **Email Routing** off: it needs the same MX records.
+3. Create the mailboxes `setemi.loye@rentrust.ng` and `joel.ogbonnaya@rentrust.ng`, and turn on two-factor sign-in for both.
+4. Create these as **groups** with both of you in them, and allow people outside the organisation to email them:
+   - `contact@rentrust.ng`: where users write
+   - `admin@rentrust.ng`: the login for business tools (GitHub, Railway, Resend, Termii, Cloudinary)
+   - `social@rentrust.ng`: the login for social media accounts
+5. Deliver `privacy@` and `dpo@` (published in the privacy policy) and `hello@` (the old contact address) the same way, as groups or as aliases.
+
+Keep the logins for GO54 and Cloudflare, and Zoho's recovery address, on `rentrust.org@gmail.com`. If the domain or its DNS breaks, mail to `@rentrust.ng` stops, including the reset codes needed to fix it. Keep shared passwords and backup codes in a shared password manager.
+
+### App email (Resend)
+
+1. In Resend → **Domains**, add `rentrust.ng`.
+2. Add the records it shows. They sit on `send` and `resend._domainkey`, so they don't clash with Zoho's. Wait for **Verified**.
+3. Create two API keys with **Sending access** only, one for each environment.
+4. Set `RESEND_API_KEY`, `EMAIL_FROM` and `EMAIL_REPLY_TO` on each server (section 6) and redeploy.
+
+`mail@rentrust.ng` only sends, so it needs no mailbox. The free plan allows 100 emails a day, shared by staging and production.
+
+### DMARC
+
+Add one **TXT** record at `_dmarc`:
+
+```
+v=DMARC1; p=none; rua=mailto:contact@rentrust.ng
+```
+
+`p=none` only reports. Once both Zoho and Resend mail passes, tighten it to `p=quarantine`.
+
 ## Before inviting external testers
 
-- [ ] **Resend domain verified.** In Resend → Domains, add `mail.rentrust.ng` (or whichever subdomain you send from), add the DNS records it shows, and wait for "Verified". Until then Resend only delivers to your own Resend account's address.
+- [ ] **Resend domain verified** ([section 8](#8-email)). Until then Resend only delivers to your own Resend account's address.
 - [ ] **`RESEND_API_KEY` and `EMAIL_FROM` set** on the server. Sign up with a fresh address and check the code arrives by email, not on screen.
 - [ ] **Termii set up.** At least one route connected: an approved sender ID for SMS, or a WhatsApp device and approved authentication template. Ask Termii support to switch on the DND route so SMS reaches numbers on Do Not Disturb. Top up the balance. Confirm a phone number on staging and check the code arrives.
 - [ ] **Cloudinary keys set.** As a landlord, add a photo to a draft listing.
 - [ ] **Keys never pasted anywhere public.** If a key was ever shared in a chat, a ticket or a commit, regenerate it and update the variable.
 - [ ] **`TEST_MODE`:** it only matters for a route that isn't connected, whose codes it shows on screen, so anyone could "confirm" any number that way. Once email and at least one phone route are connected, remove `TEST_MODE`.
 - [ ] **Backups:** in the Postgres service, turn on backups (Railway's **Backups** tab) so a bad migration or mistake can be undone.
-- [ ] **An admin account** whose password only you know, to approve identity checks and listings. The seeded `admin@rentrust.test` uses `SEED_PASSWORD`; keep that secret.
+- [ ] **Admin accounts** in production ([section 6](#6-staging-and-production)). On staging, the seeded `admin@rentrust.test` uses `SEED_PASSWORD`; keep that secret.
 
 ## When something goes wrong
 
@@ -105,7 +194,3 @@ Open the web address, sign in as `renter@rentrust.test` with your `SEED_PASSWORD
 | "Application failed to respond" while the logs look fine | The domain's port isn't the one the app listens on. Set `PORT=8080` and the domain's port to 8080. |
 | Everyone gets "Too many attempts" at once | `TRUST_PROXY` isn't `1` |
 | Refreshing an inner page gives an error | The web service isn't starting with `npm start`, so Railway is serving the files some other way |
-
-## Later: your own domain
-
-Once you own the domain, add `api.rentrust.ng` to the server and `rentrust.ng` to the web service under **Settings → Networking → Custom Domain**, and create the DNS records Railway shows. Then update `CLIENT_URL` and `VITE_API_URL` to the new addresses and redeploy both.

@@ -9,6 +9,8 @@ import { fileURLToPath } from "node:url";
 
 const DIST = fileURLToPath(new URL("../dist", import.meta.url));
 const PORT = Number(process.env.PORT) || 4173;
+// Set NOINDEX=true on staging, so search engines never list the test site.
+const NOINDEX = process.env.NOINDEX === "true";
 
 const TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -42,6 +44,7 @@ function send(res, path) {
     "Cache-Control": cache,
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "strict-origin-when-cross-origin",
+    ...(NOINDEX && { "X-Robots-Tag": "noindex" }),
   });
   createReadStream(path).pipe(res);
 }

@@ -16,6 +16,12 @@ const BATCH = 20;
 const MAX_ATTEMPTS = 5;
 
 async function sendOne(row: { id: string; title: string; body: string; link: string | null; attempts: number; user: { email: string } }) {
+  // The seeded accounts use made-up .test addresses. Sending to them only bounces, which hurts
+  // the domain's reputation with email providers.
+  if (row.user.email.endsWith(".test")) {
+    await prisma.notification.update({ where: { id: row.id }, data: { status: "SIMULATED" } });
+    return;
+  }
   try {
     await sendEmail({
       to: row.user.email,
