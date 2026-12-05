@@ -16,7 +16,7 @@
 .word {
   font-family: var(--font-logo);
   font-weight: 700;
-  font-size: 1.45rem;
+  font-size: var(--logo-size, 1.45rem);
   line-height: 1;
   letter-spacing: -0.01em;
 }

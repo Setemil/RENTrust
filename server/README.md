@@ -19,7 +19,7 @@ server/
 │   └── admin/          staff: review checks, moderate listings, users, audit log
 ├── shared/       Small tools every feature uses (listed below)
 ├── prisma/       schema.prisma, migrations, seed.ts
-└── scripts/      smoke test and audit-chain check
+└── scripts/      smoke test, audit-chain check, admin grant
 ```
 
 Each feature folder has the same two files, plus helpers only when it needs them:
@@ -79,9 +79,14 @@ On the web side, `useAction` in `web/src/app/useApi.ts` shows any toast that arr
 | `shared/audit.ts` | `audit(tx, {...})`: record a sensitive action |
 | `shared/notify.ts` | `notify(tx, {...})`: tell a user something happened |
 | `shared/toast.ts` | `toast.success("…")`: pop a message up in the web app (see below) |
+| `shared/email.ts` | `sendEmail({...})`: send one branded email through Resend and wait for it. For codes and links the person is waiting on. |
+| `shared/emailSender.ts` | Sends queued notification emails in the background. `notify()` queues them; you don't call this directly. |
+| `shared/termii.ts` | `sendPhoneCode({ via, phone, code, minutes })`: send a sign-up code by WhatsApp or SMS through Termii |
+| `shared/cloudinary.ts` | Listing photos: sign an upload, check Cloudinary's reply, delete, build image URLs |
 | `shared/rateLimit.ts` | `limit({ minutes, max, by })`: cap how often a visitor can call a route. Put one on any route that sends a message, checks a secret or works without signing in. |
 | `shared/format.ts` | `listingRef`, `personName` |
 | `shared/env.ts` | Every environment setting. Don't read `process.env` anywhere else. |
+| `shared/log.ts` | `log.info / log.warn / log.error("what happened", { details })`: the server's only logger. Never use `console.log`. Every request is also logged once when it finishes. |
 | `shared/context.ts` | The current request's ID, IP and user agent (used by `audit`) |
 
 ## Adding a feature
@@ -110,6 +115,7 @@ Adding a URL to an existing feature is steps 4 and 5, plus one line in that feat
 - **One job per function,** and a handler that fits on one screen. When a handler grows, pull a named helper out of it (see `businessDetails` and `identityDetails` in `account/handlers.ts`).
 - **Share only what is used twice.** Don't write a helper for one caller.
 - **Features may use each other's helper files, never each other's handlers.** `marketplace` may import from `interests/status.ts`, not from `interests/handlers.ts`.
+- **Log with `log`, never `console`.** `info` for something worth knowing, `warn` when something went wrong but the server coped, `error` when someone should look. Pass a caught error as `err`. Never log passwords, tokens, codes or report content.
 - **Comments say why,** or what a rule is. Each file opens with a line or two on what it's for.
 - **Names say what a thing is** in the product's words: property, listing, terms, interest, check.
 
@@ -123,4 +129,5 @@ Adding a URL to an existing feature is steps 4 and 5, plus one line in that feat
 | `npm run audit:verify` | Check that no audit row has been altered |
 | `npm run db:migrate` | Create and apply a migration after changing `schema.prisma` |
 | `npm run db:seed` | Add roles, test accounts and test listings |
+| `npm run admin:grant -- <email>` | Make a signed-up account an admin |
 | `npm run db:reset` | Wipe the database, re-apply migrations and re-seed |
