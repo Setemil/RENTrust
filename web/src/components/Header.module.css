@@ -40,6 +40,12 @@
   text-decoration: underline;
 }
 
+.actions {
+  display: flex;
+  gap: var(--space-1);
+  white-space: nowrap;
+}
+
 @media (max-width: 860px) {
   .nav {
     display: none;
@@ -47,5 +53,53 @@
 
   .home {
     margin-right: auto;
+  }
+}
+
+/* Phones: both actions stay beside the logo, so the logo, label and gaps tighten to fit. */
+@media (max-width: 430px) {
+  .inner {
+    gap: var(--space-1);
+  }
+
+  .home {
+    --logo-size: 1.25rem;
+  }
+
+  .home svg {
+    width: 32px;
+    height: 32px;
+  }
+
+  .actions a {
+    padding-inline: 0.65rem;
+  }
+
+  .the {
+    display: none;
+  }
+}
+
+@media (max-width: 359px) {
+  .home {
+    --logo-size: 1.1rem;
+  }
+
+  .home svg {
+    width: 26px;
+    height: 26px;
+  }
+
+  .home > span {
+    gap: 0.35rem;
+  }
+
+  .actions {
+    gap: 0.35rem;
+  }
+
+  .actions a {
+    padding-inline: 0.45rem;
+    font-size: 0.8125rem;
   }
 }

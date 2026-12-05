@@ -1,4 +1,4 @@
-export const CONTACT_EMAIL = "hello@rentrust.ng";
+export const CONTACT_EMAIL = "contact@rentrust.ng";
 export const WAITLIST_ID = "waitlist";
 
 export const cities = ["Lagos", "Abuja"] as const;

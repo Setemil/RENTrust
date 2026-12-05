@@ -1,3 +1,4 @@
+import { Link } from "react-router";
 import { WAITLIST_ID, nav } from "../content";
 import button from "./Button.module.css";
 import Logo from "./Logo";
@@ -17,9 +18,16 @@ export default function Header() {
             </a>
           ))}
         </nav>
-        <a href={`#${WAITLIST_ID}`} className={`${button.button} ${button.small}`}>
-          Join the waitlist
-        </a>
+        <div className={styles.actions}>
+          <Link to="/login" className={`${button.button} ${button.outline} ${button.small}`}>
+            Sign in
+          </Link>
+          <a href={`#${WAITLIST_ID}`} className={`${button.button} ${button.small}`}>
+            <span>
+              Join <span className={styles.the}>the </span>waitlist
+            </span>
+          </a>
+        </div>
       </div>
     </header>
   );
