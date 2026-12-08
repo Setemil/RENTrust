@@ -74,13 +74,13 @@ web/src/
 
 ### `server/`: API
 
-Express 5 with Prisma 7 on PostgreSQL, JWT auth. The MVP covers the trust loop up to the landlord's decision: account checks, property and listing verification, versioned landlord terms, show interest, character report and approve/reject. Inspection, agreements, payments and tenancy come next.
+Express 5 with Prisma 7 on PostgreSQL, JWT auth. The MVP covers the trust loop up to inspection: account checks (email, Dojah identity and CAC checks), property and listing verification with a GPS pin, document uploads and a QR code, versioned landlord terms, show interest with an introduction to the landlord, approve/reject, and inspections by approved officers. Agreements, payments and tenancy come next.
 
 ```
 server/
 ├── index.ts, app.ts, routes.ts   Start-up, the Express app, and one line per feature
 ├── features/      One folder per feature, each with routes.ts and handlers.ts:
-│                  auth, account, properties, marketplace, interests, notifications, admin
+│                  auth, account, properties, marketplace, interests, officers, inspections, notifications, admin
 ├── shared/        Small tools every feature uses: db, errors, input checks, auth guards, audit, notify
 ├── prisma/        schema, migrations and seed (test accounts and listings)
 └── scripts/       smoke test and audit-chain check
@@ -96,15 +96,17 @@ New to the server? Read [`server/README.md`](server/README.md). It explains how 
 | Landlord / agent | `GET` / `POST /properties`, `GET` / `PATCH /properties/:id`, `PUT /properties/:id/terms`, `POST /properties/:id/submit`, `POST /properties/:id/availability` |
 | Interests | `POST /interests`, `GET /interests/mine`, `GET /interests/received`, `GET /interests/:id`, `GET /interests/:id/report` (logged), `PATCH /interests/:id/decision`, `POST /interests/:id/withdraw` |
 | Notifications | `GET /notifications`, `GET /notifications/unread-count`, `POST /notifications/:id/read`, `POST /notifications/read-all` |
+| Inspection officers | `POST /officers/applications`, `GET /officers/applications/mine`; staff: `GET /officers/applications`, `PATCH /officers/applications/:id` |
+| Inspections | `POST /inspections`, `GET /inspections`, `GET /inspections/:id`, `POST /inspections/:id/cancel`; officer: `confirm`, `decline`, `check-in`, `photos`, `complete`, `no-show`; staff: `GET /inspections/staff`, `GET /inspections/:id/officers`, `PATCH /inspections/:id/assign` |
 | Admin | `GET /admin/overview`, `GET` / `PATCH /admin/verifications`, `GET` / `PATCH /admin/listings`, `GET` / `PATCH /admin/users`, `GET /admin/interests`, `GET /admin/audit` |
 
-What is simulated until providers are chosen (the UI labels each one "Test mode"):
+Providers, and what happens without them:
 
 - **Email:** real once `RESEND_API_KEY` and `EMAIL_FROM` are set. Email codes, password-reset links and notifications then go out through Resend. Without them, codes and links are shown on the page in test mode instead.
-- **Phone codes:** real through Termii, by WhatsApp (once `TERMII_WHATSAPP_DEVICE_ID` and `TERMII_WHATSAPP_TEMPLATE_ID` are set) or SMS (once `TERMII_SENDER_ID` is set), plus `TERMII_API_KEY`. People pick WhatsApp or SMS and can switch if a code doesn't arrive. A route that isn't connected shows the code on the page in test mode. SMS notifications are still stored as `SIMULATED`.
-- **Listing photos:** real once the three `CLOUDINARY_*` keys are set. Landlords add up to 12 photos while a listing is a draft; renters see them on the listing and as the cover in search.
-- **KYC / KYB and property documents:** go to the admin review queue. Only a masked ID number and a document reference are stored; there is no file upload yet.
-- **Character report:** `features/interests/reportProvider.ts` returns a report built only from RENTrust's own account data, after `REPORT_DELAY_MS`.
+- **Phone codes:** real through Termii, by WhatsApp (once `TERMII_WHATSAPP_DEVICE_ID` and `TERMII_WHATSAPP_TEMPLATE_ID` are set) or SMS (once `TERMII_SENDER_ID` is set), plus `TERMII_API_KEY`. People pick WhatsApp or SMS and can switch if a code doesn't arrive. With neither route connected, the phone step shows "coming soon" and isn't required. SMS notifications are still stored as `SIMULATED`.
+- **Photos and documents:** real once the three `CLOUDINARY_*` keys are set. Listing photos are public; ownership documents and inspection photos are stored privately and opened through links that expire.
+- **Identity and business checks:** NIN plus a selfie, and CAC lookups, through Dojah once `DOJAH_APP_ID` and `DOJAH_SECRET_KEY` are set. A clear match verifies the account at once; anything unclear goes to staff. Without Dojah, test mode sends every check to staff. Only a masked NIN is stored, never the selfie.
+- **Character report:** `features/interests/introduction.ts` writes one sentence about the renter (name, identity check, self-declared work details) and sends it to the landlord as soon as the renter shows interest.
 - **Notifications:** each is stored in-app, plus an email row (sent in the background when email is connected) and an SMS row (simulated). Report content never goes in them.
 
 ## Getting started
@@ -118,6 +120,7 @@ cd web
 npm install
 npm run dev        # http://localhost:5173
 npm run build      # type-check and build to web/dist
+npm run dev:admin  # the staff site, http://localhost:5174 (admins only)
 ```
 
 ### API
@@ -146,11 +149,19 @@ Every seeded account uses the password `rentrust-test`.
 | `renter@rentrust.test` | Browse, accept a landlord's terms, show interest, follow progress |
 | `company@rentrust.test` | The same, as an organisation (KYB) |
 | `newrenter@rentrust.test` | See the experience while an identity check is still in review |
-| `landlord@rentrust.test` | Manage listings (one is waiting for review), open character reports, approve or reject |
+| `landlord@rentrust.test` | Manage listings (one is waiting for review), read renters' introductions, approve or reject |
 | `agent@rentrust.test` | List as an agent (mandate instead of ownership) |
 | `admin@rentrust.test` | Approve identity checks, property documents and listings; see users, interests and the audit log |
 
-A full loop: sign in as the renter and show interest in a Bola Adeyemi listing. Sign in as the landlord; the report is ready a few seconds later under Enquiries. Open it, then approve or reject. The renter sees the decision under My interests and Notifications. To test sign-up, create a new account, confirm email and phone with the codes shown on screen, accept the terms, submit an ID check, then approve it as the admin.
+A full loop:
+
+1. As the renter, add where you work on Profile, then show interest in a Bola Adeyemi listing.
+2. As the landlord, open the introduction under Enquiries and approve.
+3. As the renter, open the interest under My interests and request an inspection with two or three times.
+4. As the admin, on the staff site (`npm run dev:admin`, http://localhost:5174), approve an officer under Officers, then assign them under Inspections. Any verified individual can apply at Inspections → Become an inspection officer.
+5. As the officer, confirm, check in at the property (the browser asks for your location; it has to be within 150 m of the pin to confirm it), add a photo and file the report. The renter and landlord both see it under Inspections.
+
+To test sign-up, create a new account, confirm your email with the code shown on screen, accept the terms and pass the identity check (with Dojah's sandbox test NIN, or as a manual review the admin approves without Dojah).
 
 | Variable | Purpose | Default |
 | --- | --- | --- |
@@ -158,20 +169,22 @@ A full loop: sign in as the renter and show interest in a Bola Adeyemi listing. 
 | `DATABASE_URL` | PostgreSQL connection string | required |
 | `JWT_SECRET` | Token signing secret | required |
 | `JWT_EXPIRES_IN` | Token lifetime | `1d` |
-| `CLIENT_URL` | Allowed CORS origin | `http://localhost:5173` |
-| `REPORT_DELAY_MS` | Delay before the simulated character report is ready | `4000` |
+| `CLIENT_URL` | The main web app, for links and CORS | `http://localhost:5173` |
+| `ADMIN_URL` | The staff site, for links in admin emails and CORS | `http://localhost:5174` |
+| `DOJAH_APP_ID`, `DOJAH_SECRET_KEY`, `DOJAH_BASE_URL` | Identity and CAC checks through Dojah | empty (staff review in test mode); `https://api.dojah.io` |
+| `SEED_PASSWORD`, `ALLOW_SEED` | Password for the seeded test accounts; `ALLOW_SEED=true` lets the seed run with `NODE_ENV=production` (staging) | `rentrust-test`; off |
 | `TEST_MODE` | Show codes and links on screen when they can't be sent. On locally; set `true` on a host for a beta. | on locally |
 | `RESEND_API_KEY`, `EMAIL_FROM` | Real email through Resend | empty (simulated) |
 | `EMAIL_REPLY_TO` | Where replies to those emails go | empty |
 | `TERMII_API_KEY`, `TERMII_BASE_URL` | Phone codes through Termii | empty (simulated); base URL `https://v4.api.termii.com` |
 | `TERMII_SENDER_ID` | Phone codes by SMS (an approved sender ID) | empty (SMS off) |
 | `TERMII_WHATSAPP_DEVICE_ID`, `TERMII_WHATSAPP_TEMPLATE_ID` | Phone codes by WhatsApp (an approved authentication template) | empty (WhatsApp off) |
-| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Listing photos | empty (uploads off) |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Photos, documents and inspection photos | empty (uploads off) |
 | `TRUST_PROXY` | How many proxies sit in front of the API. Set it to match the host (usually `1`) so rate limits and audit rows see the visitor's real IP. | `0` |
 
 ### Records and errors
 
-- The audit log, report access log and interest status history are append-only: the database refuses updates, deletes and truncation. Audit rows are hash-chained; run `npm run audit:verify` to check nothing was altered.
+- The audit log, report access log, and interest and inspection status history are append-only: the database refuses updates, deletes and truncation. Audit rows are hash-chained; run `npm run audit:verify` to check nothing was altered.
 - Users, properties and listings are soft-deleted (`deleted_at`), and records that serve as evidence can't be cascade-deleted.
 - Login, sign-up, codes and password reset are rate limited, request bodies are capped at 100 KB, and `helmet` sets the standard security headers. Changing or resetting a password signs out every older token.
 - Every API error is `{ "error": { "code", "message", "requestId" } }`, and every response carries an `X-Request-Id` header that also appears on the audit rows the request wrote.

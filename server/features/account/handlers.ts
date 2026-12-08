@@ -2,18 +2,23 @@ import { createHash, randomInt } from "node:crypto";
 import type { Request, Response } from "express";
 import { audit } from "../../shared/audit";
 import { prisma } from "../../shared/db";
-import { emailConnected, emailMissing, env, smsConnected, smsMissing, whatsappConnected, whatsappMissing } from "../../shared/env";
+import { dojahConnected, emailConnected, emailMissing, env, phoneCodesEnabled, smsConnected, smsMissing, whatsappConnected, whatsappMissing } from "../../shared/env";
 import { sendEmail } from "../../shared/email";
 import { HttpError, badRequest, conflict } from "../../shared/errors";
 import { clientIp, oneOf, str } from "../../shared/input";
 import { log } from "../../shared/log";
-import { notify } from "../../shared/notify";
+import { notify, notifyAdmins } from "../../shared/notify";
+import { toast } from "../../shared/toast";
 import { type PhoneRoute, sendPhoneCode } from "../../shared/termii";
 import type { UserWithRoles } from "../auth/users";
+import type { Prisma } from "../../generated/prisma/client";
 import { CONSENT_DOC_VERSION } from "./consent";
+import { type CheckOutcome, checkBusiness, checkPerson } from "./identity";
 
 // The checks a new account goes through before it can use the marketplace:
-// confirm email and phone (OTP), accept the terms, then submit an identity or business check.
+// confirm email and phone (OTP), accept the terms, then pass an identity or business check.
+// Phone codes are "coming soon" until a phone route is connected (phoneCodesEnabled in env.ts);
+// until then the phone step is skipped.
 
 const OTP_MINUTES = 10;
 const OTP_MAX_ATTEMPTS = 5;
@@ -25,7 +30,6 @@ const ROUTE: Record<Route, { name: string; connected: boolean; missing: string[]
   WHATSAPP: { name: "WhatsApp", connected: whatsappConnected, missing: whatsappMissing, off: "We can't send WhatsApp messages right now. Try SMS instead." },
   SMS: { name: "SMS", connected: smsConnected, missing: smsMissing, off: "We can't send text messages right now. Try WhatsApp instead." },
 };
-const ID_TYPES = ["NIN", "PASSPORT", "DRIVERS_LICENCE", "VOTERS_CARD"] as const;
 
 const hashCode = (code: string) => createHash("sha256").update(code).digest("hex");
 
@@ -58,6 +62,9 @@ export async function status(req: Request, res: Response) {
     consentVersion: CONSENT_DOC_VERSION,
     // Which ways a phone code can go, so the page only offers the ones that work.
     phoneRoutes: { whatsapp: whatsappConnected, sms: smsConnected },
+    phoneCodes: phoneCodesEnabled ? "on" : "coming_soon",
+    // How the identity check runs here: Dojah, admin review alone (test mode), or not at all.
+    identityChecks: dojahConnected ? "dojah" : env.testMode ? "manual" : "off",
     kycStatus: user.kycStatus,
     verification,
   });
@@ -93,6 +100,7 @@ export async function sendOtp(req: Request, res: Response) {
   const channel = oneOf(req.body?.channel, "channel", ["EMAIL", "PHONE"] as const);
   const alreadyDone = channel === "EMAIL" ? user.emailVerified : user.phoneVerified;
   if (alreadyDone) throw conflict("Already confirmed");
+  if (channel === "PHONE" && !phoneCodesEnabled) throw conflict("Phone confirmation is coming soon. You don't need it for now.", "PHONE_CODES_COMING_SOON");
   const route = routeFor(channel, req.body?.via);
   const canSend = ROUTE[route].connected;
   if (!canSend && !env.testMode) cannotSend(route, user.id);
@@ -106,7 +114,7 @@ export async function sendOtp(req: Request, res: Response) {
 
   if (canSend) await deliverCode(route, user, code);
   const showCode = !canSend && env.testMode;
-  if (showCode) log.info("test code shown on screen", { via: route, email: user.email, code });
+  if (showCode) log.info("test code shown on screen", { via: route, userId: user.id });
   res.json({
     sentTo: channel === "EMAIL" ? user.email : user.phone,
     via: route,
@@ -154,71 +162,87 @@ export async function acceptConsents(req: Request, res: Response) {
   res.status(201).json({ accepted, docVersion: CONSENT_DOC_VERSION });
 }
 
-// What an organisation submits for its business check (KYB).
-function businessDetails(body: any) {
-  const rcNumber = str(body.rcNumber, "RC number", { max: 20 }).toUpperCase();
-  if (!/^(RC|BN|IT)?\s?\d{4,10}$/.test(rcNumber)) throw badRequest("Enter the CAC number, like RC 1234567");
-  return {
-    registeredName: str(body.registeredName, "Registered name", { max: 200 }),
-    rcNumber,
-    representativeName: str(body.representativeName, "Representative's name", { max: 120 }),
-    representativeRole: str(body.representativeRole, "Representative's role", { max: 80 }),
-  };
-}
-
-// What an individual submits for their identity check (KYC). The full ID number would go to
-// the KYC provider; RENTrust keeps only the last four characters.
-function identityDetails(body: any) {
-  const idNumber = str(body.idNumber, "ID number", { max: 20 }).replace(/\s/g, "");
-  if (!/^[A-Za-z0-9]{6,20}$/.test(idNumber)) throw badRequest("Enter the ID number as it appears on the document");
-  const dateOfBirth = str(body.dateOfBirth, "Date of birth", { max: 10 });
-  const age = (Date.now() - new Date(dateOfBirth).getTime()) / (365.25 * 864e5);
-  if (!(age >= 18 && age <= 120)) throw badRequest("You must be 18 or older");
-  return {
-    idType: oneOf(body.idType, "ID type", ID_TYPES),
-    idNumber: "•".repeat(Math.max(idNumber.length - 4, 3)) + idNumber.slice(-4),
-    dateOfBirth,
-  };
-}
-
 async function assertReadyForVerification(user: UserWithRoles) {
   if (user.kycStatus === "PENDING") throw conflict("Your check is already being reviewed");
   if (user.kycStatus === "VERIFIED") throw conflict("Your account is already verified");
-  if (!user.emailVerified || !user.phoneVerified) throw badRequest("Confirm your email and phone first");
+  if (!user.emailVerified) throw badRequest("Confirm your email first");
+  if (phoneCodesEnabled && !user.phoneVerified) throw badRequest("Confirm your phone first");
   if (!(await hasAcceptedTerms(user.id))) throw badRequest("Accept the RENTrust terms and privacy notice first");
 }
 
-// Individual KYC or organisation KYB. Goes to the admin review queue (no KYC provider yet).
+const KYC_STATUS = { APPROVED: "VERIFIED", PENDING: "PENDING", REJECTED: "REJECTED" } as const;
+
+// What the person is told once the check has run.
+function outcomeMessage(outcome: CheckOutcome, label: string) {
+  if (outcome.status === "APPROVED") return { title: `Your ${label} is verified`, body: "You can now show interest in properties, or list your own." };
+  if (outcome.status === "REJECTED") return { title: `Your ${label} didn't go through`, body: outcome.note ?? "Check your details and try again." };
+  return { title: `Your ${label} is being reviewed`, body: "RENTrust is checking a detail by hand. We'll let you know here when it's done." };
+}
+
+// Saves the check and its outcome: the verification row, the account's status, the audit row,
+// a notice for the person and, when a person has to decide, one for every admin.
+async function saveCheck(tx: Prisma.TransactionClient, user: UserWithRoles, kind: "IDENTITY" | "BUSINESS", outcome: CheckOutcome) {
+  const decided = outcome.status !== "PENDING";
+  const v = await tx.verification.create({
+    data: {
+      subjectType: "USER",
+      subjectId: user.id,
+      kind,
+      provider: outcome.provider,
+      status: outcome.status,
+      data: outcome.data as Prisma.InputJsonObject,
+      submittedById: user.id,
+      reviewedAt: decided ? new Date() : null,
+      reviewNote: outcome.note,
+    },
+  });
+  await tx.user.update({ where: { id: user.id }, data: { kycStatus: KYC_STATUS[outcome.status] } });
+  await audit(tx, { actorId: user.id, action: "verification.submitted", entityType: "Verification", entityId: v.id, after: { kind, status: outcome.status, provider: outcome.provider } });
+  const label = kind === "BUSINESS" ? "business check" : "identity check";
+  await notify(tx, { userId: user.id, event: `verification.${outcome.status.toLowerCase()}`, ...outcomeMessage(outcome, label), link: "/app", relatedType: "Verification", relatedId: v.id });
+  if (!decided) {
+    await notifyAdmins(tx, {
+      event: "verification.needs_review",
+      title: `A ${label} needs review`,
+      body: outcome.provider === "Dojah" ? "Dojah found the record, but a detail doesn't match the account. Decide whether it's the same person." : "A new check is waiting.",
+      path: "/checks",
+      relatedType: "Verification",
+      relatedId: v.id,
+    });
+  }
+  return v;
+}
+
+// Individual KYC (NIN and a selfie) or organisation KYB (CAC number), checked through Dojah.
 export async function submitVerification(req: Request, res: Response) {
   const user = req.user!;
   await assertReadyForVerification(user);
   const isBusiness = user.userType === "ORG";
-  const kind = isBusiness ? "BUSINESS" : "IDENTITY";
-  const data = isBusiness ? businessDetails(req.body ?? {}) : identityDetails(req.body ?? {});
-
-  const verification = await prisma.$transaction(async (tx) => {
-    const v = await tx.verification.create({
-      data: { subjectType: "USER", subjectId: user.id, kind, provider: "RENTrust review (test)", data, submittedById: user.id },
-    });
-    await tx.user.update({ where: { id: user.id }, data: { kycStatus: "PENDING" } });
-    await audit(tx, {
-      actorId: user.id,
-      action: "verification.submitted",
-      entityType: "Verification",
-      entityId: v.id,
-      after: { kind, status: "PENDING" },
-    });
-    await notify(tx, {
-      userId: user.id,
-      event: "verification.submitted",
-      title: isBusiness ? "Business check submitted" : "Identity check submitted",
-      body: "RENTrust is reviewing your details. We'll let you know here when it's done.",
-      link: "/app",
-      relatedType: "Verification",
-      relatedId: v.id,
-    });
-    return v;
+  const outcome = isBusiness ? await checkBusiness(req.body ?? {}) : await checkPerson(user, req.body ?? {});
+  const v = await prisma.$transaction((tx) => saveCheck(tx, user, isBusiness ? "BUSINESS" : "IDENTITY", outcome));
+  const message = outcomeMessage(outcome, isBusiness ? "business check" : "identity check");
+  res.status(201).json({
+    id: v.id,
+    status: v.status,
+    toast: outcome.status === "APPROVED" ? toast.success(message.title) : outcome.status === "PENDING" ? toast.info(message.title) : undefined,
   });
+}
 
-  res.status(201).json({ id: verification.id, status: verification.status });
+// Work details a renter may add, for the introduction landlords receive when they show interest
+// (interests/introduction.ts). All optional and self-declared; an empty field removes it.
+export async function updateWork(req: Request, res: Response) {
+  const user = req.user!;
+  const body = req.body ?? {};
+  const work: Record<string, string> = {};
+  for (const [key, label] of [["occupation", "Occupation"], ["employer", "Employer"], ["branch", "Branch or office"]] as const) {
+    const value = str(body[key], label, { max: 80, optional: true });
+    if (value) work[key] = value;
+  }
+  if (work.branch && !work.employer) throw badRequest("Add the employer the branch belongs to");
+  const profile = { ...(user.profile as Record<string, unknown>), work };
+  await prisma.$transaction(async (tx) => {
+    await tx.user.update({ where: { id: user.id }, data: { profile } });
+    await audit(tx, { actorId: user.id, action: "user.work_updated", entityType: "User", entityId: user.id, after: { fields: Object.keys(work) } });
+  });
+  res.json({ work, toast: toast.success("Work details saved") });
 }

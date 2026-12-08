@@ -10,17 +10,20 @@ import { notify } from "../../shared/notify";
 import { toast } from "../../shared/toast";
 import { CONSENT_DOC_VERSION } from "../account/consent";
 import { isRemoved, listingInclude } from "../properties/listing";
-import { requestReport } from "./reportProvider";
+import { transitionInspection } from "../inspections/status";
+import { sendIntroduction } from "./introduction";
 import { OPEN_STATUSES, interestSummary, recordInterestStatus, statusTimeline, transitionInterest } from "./status";
 
 // A renter's interest in a listing, from "show interest" to the landlord's decision.
-// Status changes go through ./status.ts; the character report comes from ./reportProvider.ts.
+// Status changes go through ./status.ts; the character report (an introduction of the renter) is
+// written by ./introduction.ts.
 
 const include = {
   terms: true,
-  report: { select: { id: true, status: true, reportDate: true, provider: true } },
+  report: { select: { id: true, status: true, reportDate: true, provider: true, payload: true } },
   seeker: true,
   listing: { include: { property: { include: { lister: true } } } },
+  inspections: { orderBy: { createdAt: "desc" }, take: 1, select: { id: true, status: true, scheduledFor: true, officerId: true } },
 } satisfies Prisma.InterestInclude;
 
 type Loaded = Prisma.InterestGetPayload<{ include: typeof include }>;
@@ -45,6 +48,12 @@ function listingPart(i: Loaded) {
   };
 }
 
+// The most recent inspection for this interest, if the renter has asked for one.
+function latestInspection(i: Loaded) {
+  const latest = i.inspections[0];
+  return latest ? { id: latest.id, status: latest.status, scheduledFor: latest.scheduledFor } : null;
+}
+
 // The renter's view: never includes the landlord's internal reason or the report itself.
 async function seekerView(i: Loaded) {
   return {
@@ -53,6 +62,9 @@ async function seekerView(i: Loaded) {
     listing: listingPart(i),
     lister: { name: personName(i.listing.property.lister), listedAs: i.listing.property.listedAs },
     reportStatus: i.report?.status ?? null,
+    // The renter can always read exactly what the landlord was told about them.
+    introduction: (i.report?.payload as { introduction?: string } | null)?.introduction ?? null,
+    inspection: latestInspection(i),
     history: await statusTimeline(i.id),
   };
 }
@@ -74,6 +86,7 @@ async function listerView(i: Loaded) {
     },
     report: i.report && { status: i.report.status, reportDate: i.report.reportDate, provider: i.report.provider, timesOpened: accesses },
     terms: { version: i.terms.version, content: i.terms.content },
+    inspection: latestInspection(i),
     history: await statusTimeline(i.id),
   };
 }
@@ -83,7 +96,7 @@ export async function create(req: Request, res: Response) {
   if (!hasRole(user, "SEEKER")) throw forbidden("Only renter accounts can show interest");
   const listingId = str(req.body?.listingId, "listingId");
   if (req.body?.consentCharacterReport !== true) {
-    throw badRequest("Agree to the character report so the landlord can assess your interest");
+    throw badRequest("Agree to RENTrust introducing you to the landlord");
   }
   const message = str(req.body?.message, "Message", { max: 1000, optional: true }) || null;
 
@@ -127,20 +140,10 @@ export async function create(req: Request, res: Response) {
     await recordInterestStatus(tx, { ...step, from: null, to: "INITIATED" });
     await recordInterestStatus(tx, { ...step, from: "INITIATED", to: "TERMS_ACCEPTED", detail: { termsVersion: terms.version } });
     await recordInterestStatus(tx, { ...step, from: "TERMS_ACCEPTED", to: "KYC_CONFIRMED" });
-    await transitionInterest(tx, { interestId: i.id, from: "KYC_CONFIRMED", to: "REPORT_REQUESTED", actorId: user.id });
-    await notify(tx, {
-      userId: listing.property.listerId,
-      event: "interest.new",
-      title: `New interest in ${listingRef(listing.ref)}`,
-      body: "A verified renter has accepted your terms and shown interest. Their character report is being prepared.",
-      link: `/app/enquiries/${i.id}`,
-      relatedType: "Interest",
-      relatedId: i.id,
-    });
+    await sendIntroduction(tx, { interestId: i.id, seeker: user, listing });
     return i;
   });
 
-  await requestReport(interest.id);
   res.status(201).json({ interest: await seekerView(await load(interest.id)) });
 }
 
@@ -257,7 +260,7 @@ export async function decide(req: Request, res: Response) {
       title: decision === "APPROVE" ? `Your interest in ${ref} was approved` : `Update on your interest in ${ref}`,
       body:
         decision === "APPROVE"
-          ? `The landlord approved your interest in ${title}. RENTrust will open inspection scheduling for you next.`
+          ? `The landlord approved your interest in ${title}. You can now ask RENTrust to inspect the property before you commit.`
           : `The landlord has decided not to go ahead with your interest in ${title}. Your account and checks are unaffected, and you can keep browsing verified listings.`,
       link: `/app/interests/${interest.id}`,
       relatedType: "Interest",
@@ -271,25 +274,38 @@ export async function decide(req: Request, res: Response) {
   });
 }
 
+// A renter can step back any time before a decision, and after an approval too.
+const WITHDRAWABLE: InterestStatus[] = ["REPORT_REQUESTED", "REPORT_READY", "AWAITING_DECISION", "APPROVED"];
+
 export async function withdraw(req: Request, res: Response) {
   const user = req.user!;
   const interest = await load(idParam(req));
   if (interest.seekerId !== user.id) throw forbidden();
-  if (!["REPORT_REQUESTED", "REPORT_READY", "AWAITING_DECISION"].includes(interest.status)) {
-    throw conflict("This interest can no longer be withdrawn");
-  }
+  if (!WITHDRAWABLE.includes(interest.status)) throw conflict("This interest can no longer be withdrawn");
+  const inspection = interest.inspections[0];
+  if (inspection?.status === "IN_PROGRESS") throw conflict("An officer is inspecting the property right now. Withdraw once they've finished.");
   await prisma.$transaction(async (tx) => {
-    await transitionInterest(tx, {
-      interestId: interest.id,
-      from: ["REPORT_REQUESTED", "REPORT_READY", "AWAITING_DECISION"],
-      to: "WITHDRAWN",
-      actorId: user.id,
-    });
+    await transitionInterest(tx, { interestId: interest.id, from: WITHDRAWABLE, to: "WITHDRAWN", actorId: user.id });
+    // An inspection still waiting for its visit has no point any more.
+    if (inspection && ["REQUESTED", "ASSIGNED", "CONFIRMED"].includes(inspection.status)) {
+      await transitionInspection(tx, { inspectionId: inspection.id, from: inspection.status, to: "CANCELLED", actorId: user.id, reason: "Interest withdrawn" });
+      if (inspection.officerId) {
+        await notify(tx, {
+          userId: inspection.officerId,
+          event: "inspection.cancelled",
+          title: `Inspection of ${interest.listing.property.title} cancelled`,
+          body: "The renter withdrew their interest, so the inspection is off.",
+          link: `/app/inspections/${inspection.id}`,
+          relatedType: "Inspection",
+          relatedId: inspection.id,
+        });
+      }
+    }
     await notify(tx, {
       userId: interest.listing.property.listerId,
       event: "interest.withdrawn",
       title: `Interest in ${listingRef(interest.listing.ref)} withdrawn`,
-      body: "The renter has withdrawn their interest. No decision is needed.",
+      body: interest.status === "APPROVED" ? "The renter you approved has withdrawn. The property is free for others." : "The renter has withdrawn their interest. No decision is needed.",
       link: `/app/enquiries/${interest.id}`,
       relatedType: "Interest",
       relatedId: interest.id,

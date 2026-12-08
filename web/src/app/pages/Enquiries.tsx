@@ -3,10 +3,11 @@ import { Link, useParams, useSearchParams } from "react-router";
 import button from "../../components/Button.module.css";
 import TitleBlock from "../../components/TitleBlock";
 import { TextAreaField, formStyles } from "../Form";
-import { dateTime, interestStatusLabel, rent, shortDate } from "../format";
+import { dateTime, inspectionStatusLabel, interestStatusLabel, rent, shortDate } from "../format";
+import { inspectionBeacon } from "./Inspections";
 import Traverse from "../Traverse";
 import type { CharacterReport, InterestRow, ListerInterest } from "../types";
-import { Empty, ErrorNote, Loading, Page, Schedule, Section, Status, TestNote, uiStyles } from "../ui";
+import { Empty, ErrorNote, Loading, Page, Schedule, Section, Status, uiStyles } from "../ui";
 import { useAuth } from "../auth";
 import { useAction, useApi } from "../useApi";
 import { TermsList } from "./ListingDetail";
@@ -102,25 +103,22 @@ function ReportPanel({ interest, onOpened }: { interest: ListerInterest; onOpene
 
   if (status !== "READY") {
     return (
-      <TitleBlock title="Character report" meta="Being prepared">
-        <div className={uiStyles.stack}>
-          <p className={uiStyles.small}>RENTrust has requested the report. You'll get a notification when it's ready; this page updates when you reload it.</p>
-          <TestNote>The simulated provider returns a report within a few seconds.</TestNote>
-        </div>
+      <TitleBlock title="Introduction" meta="Being prepared">
+        <p className={uiStyles.small}>RENTrust is preparing the introduction. You'll get a notification when it's ready.</p>
       </TitleBlock>
     );
   }
 
   if (!report) {
     return (
-      <TitleBlock title="Character report" meta={`Ready ${shortDate(interest.report!.reportDate)}`}>
+      <TitleBlock title="Introduction" meta={`Sent ${shortDate(interest.report!.reportDate)}`}>
         <div className={uiStyles.stack}>
           <p className={uiStyles.small}>
-            Opening the report is recorded with your name and the time. {interest.report!.timesOpened > 0 && `It has been opened ${interest.report!.timesOpened} ${interest.report!.timesOpened === 1 ? "time" : "times"}.`}
+            Opening the introduction is recorded with your name and the time. {interest.report!.timesOpened > 0 && `It has been opened ${interest.report!.timesOpened} ${interest.report!.timesOpened === 1 ? "time" : "times"}.`}
           </p>
           {open.error && <p className={formStyles.alert} role="alert">{open.error}</p>}
           <button type="button" className={`${button.button} ${formStyles.submit}`} onClick={handleOpen} disabled={open.pending}>
-            {open.pending ? "Opening…" : "Open report"}
+            {open.pending ? "Opening…" : "Open introduction"}
           </button>
         </div>
       </TitleBlock>
@@ -128,23 +126,18 @@ function ReportPanel({ interest, onOpened }: { interest: ListerInterest; onOpene
   }
 
   const r = report.report;
-  const yes = (v: boolean) => (v ? <Status state="verified" size="sm">Confirmed</Status> : <Status state="open" size="sm">Not confirmed</Status>);
+  const p = r.payload;
+  const work = [
+    ...(p.occupation ? [{ label: "Occupation", value: p.occupation }] : []),
+    ...(p.employer ? [{ label: "Employer", value: p.employer }] : []),
+    ...(p.branch ? [{ label: "Branch or office", value: p.branch }] : []),
+  ];
   return (
-    <TitleBlock title="Character report" meta={r.providerRef ?? ""}>
+    <TitleBlock title="Introduction" meta={r.verificationStatus ?? ""}>
       <div className={uiStyles.stack}>
-        <Schedule
-          compact
-          rows={[
-            { label: "Name", value: r.payload.name },
-            { label: "Account type", value: r.payload.accountType },
-            { label: "Identity", value: r.payload.identityCheck.includes("passed") ? <Status state="verified" size="sm">{r.payload.identityCheck}</Status> : r.payload.identityCheck },
-            ...(r.payload.identityCheckedOn ? [{ label: "Checked on", value: shortDate(r.payload.identityCheckedOn) }] : []),
-            { label: "Email", value: yes(r.payload.emailConfirmed) },
-            { label: "Phone", value: yes(r.payload.phoneConfirmed) },
-            { label: "On RENTrust since", value: shortDate(r.payload.memberSince) },
-            { label: "Tenancy references", value: r.payload.tenancyReferences },
-          ]}
-        />
+        {p.introduction && <blockquote className={uiStyles.introduction}>{p.introduction}</blockquote>}
+        <Schedule compact rows={[{ label: "Name", value: p.name }, ...work]} />
+        {work.length > 0 && <p className={uiStyles.small}>Work details are what the renter told RENTrust. RENTrust hasn't checked them with the employer.</p>}
         <dl className={styles.provenance}>
           <div>
             <dt>Source</dt>
@@ -189,7 +182,7 @@ function DecisionPanel({ interest, onDecided }: { interest: ListerInterest; onDe
           <Status state={interestBeacon(interest.status)}>{interest.status === "APPROVED" ? "Approved" : "Rejected"}</Status>
           <p className={uiStyles.small}>
             {interest.status === "APPROVED"
-              ? "The renter has been told. Inspection scheduling, with an officer assigned by RENTrust, arrives in a later release."
+              ? "The renter has been told. They can now ask RENTrust to inspect the property; you'll be told when an officer is booked."
               : "The renter was told the interest won't go ahead, without your reason."}
           </p>
           {interest.decisionReason && (
@@ -228,7 +221,7 @@ function DecisionPanel({ interest, onDecided }: { interest: ListerInterest; onDe
               <input type="radio" name="decision" value={c} checked={choice === c} onChange={() => setChoice(c)} disabled={!ready} />
               <span>
                 <strong>{c === "APPROVE" ? "Approve interest" : "Reject interest"}</strong>
-                {c === "APPROVE" ? "The renter is told and inspection opens next." : "The renter is told it won't go ahead. Your reason is not shared."}
+                {c === "APPROVE" ? "The renter is told and can ask RENTrust to inspect the property." : "The renter is told it won't go ahead. Your reason is not shared."}
               </span>
             </label>
           ))}
@@ -255,7 +248,7 @@ export function EnquiryDetail() {
   const { user } = useAuth();
   const { data, error, loading, reload } = useApi<{ view: string; canDecide: boolean; interest: ListerInterest }>(`/interests/${id}`);
   const isAdmin = user?.roles.includes("ADMIN") && !user.roles.some((r) => r === "LANDLORD" || r === "AGENT");
-  const back = isAdmin ? { to: "/app/admin/interests", label: "Admin" } : { to: "/app/enquiries", label: "Enquiries" };
+  const back = isAdmin ? { to: "/app", label: "Home" } : { to: "/app/enquiries", label: "Enquiries" };
 
   if (loading && !data) return <Page title="Enquiry" back={back}><Loading rows={6} /></Page>;
   if (error || !data) return <Page title="Enquiry" back={back}><ErrorNote message={error?.message ?? "Not found"} retry={reload} /></Page>;
@@ -303,6 +296,18 @@ export function EnquiryDetail() {
           ) : (
             <TitleBlock title="Decision" meta="Lister only">
               <p className={uiStyles.small}>Only the landlord or agent who listed the property can approve or reject. Your report access is logged like theirs.</p>
+            </TitleBlock>
+          )}
+          {i.inspection && (
+            <TitleBlock title="Inspection" meta={i.inspection.scheduledFor ? dateTime(i.inspection.scheduledFor) : ""}>
+              <div className={uiStyles.stack}>
+                <Status state={inspectionBeacon(i.inspection.status)}>{inspectionStatusLabel[i.inspection.status]}</Status>
+                <div>
+                  <Link to={`/app/inspections/${i.inspection.id}`} className={`${button.button} ${button.small} ${button.outline}`}>
+                    {i.inspection.status === "COMPLETED" ? "Read the report" : "Open the inspection"}
+                  </Link>
+                </div>
+              </div>
             </TitleBlock>
           )}
         </div>

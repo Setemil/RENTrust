@@ -1,5 +1,5 @@
 import type { Db } from "./audit";
-import { emailConnected } from "./env";
+import { emailConnected, env } from "./env";
 
 type Channel = "IN_APP" | "EMAIL" | "SMS";
 
@@ -9,8 +9,9 @@ type Channel = "IN_APP" | "EMAIL" | "SMS";
 //
 // In-app is the default. An EMAIL row is QUEUED for shared/emailSender.ts when email is
 // connected, and SIMULATED when it isn't. SMS has no gateway yet, so it is always SIMULATED.
-// Never put character-report content in title or body: email and SMS only ever say "log in
-// to review".
+// The one part of the character report that may go out is the renter's introduction (see
+// interests/introduction.ts), which they agree to share. Nothing else from it ever goes in a
+// title or body.
 function statusFor(channel: Channel) {
   if (channel === "IN_APP") return "SENT" as const;
   if (channel === "EMAIL" && emailConnected) return "QUEUED" as const;
@@ -38,4 +39,16 @@ export async function notify(
       status: statusFor(channel),
     })),
   });
+}
+
+// Tells every admin something needs staff attention. `path` is a page on the staff site.
+export async function notifyAdmins(
+  db: Db,
+  input: { event: string; title: string; body: string; path: string; relatedType?: string; relatedId?: string },
+) {
+  const admins = await db.userRole.findMany({ where: { role: { name: "ADMIN" } }, select: { userId: true } });
+  const { path, ...message } = input;
+  for (const { userId } of admins) {
+    await notify(db, { ...message, userId, link: env.adminUrl + path, channels: ["IN_APP", "EMAIL"] });
+  }
 }

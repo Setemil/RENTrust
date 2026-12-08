@@ -78,6 +78,13 @@ model User {
   reportAccesses   ReportAccessLog[]
   notifications    Notification[]
   auditLogs        AuditLog[]
+  privateFiles     PrivateFile[]
+
+  officerApplications OfficerApplication[]     @relation("OfficerApplicant")
+  officerReviews      OfficerApplication[]     @relation("OfficerReviewer")
+  inspectionsAsked    Inspection[]             @relation("InspectionRequester")
+  inspectionsDone     Inspection[]             @relation("InspectionOfficer")
+  inspectionChanges   InspectionStatusChange[]
 
   @@map("users")
 }
@@ -148,6 +155,32 @@ model ListingPhoto {
 
   @@index([listingId, position])
   @@map("listing_photos")
+}
+
+// What a private file is for.
+enum FilePurpose {
+  PROPERTY_EVIDENCE // ownership or mandate documents for a property check
+  INSPECTION_PHOTO // photos an officer takes during an inspection
+}
+
+// A private file on Cloudinary (uploaded as "authenticated"). It is never public: the API hands
+// out a short-lived signed link to the people allowed to see it.
+model PrivateFile {
+  id           String      @id @default(uuid()) @db.Uuid
+  purpose      FilePurpose
+  // The property or inspection it belongs to.
+  subjectId    String      @map("subject_id") @db.Uuid
+  uploadedById String      @map("uploaded_by") @db.Uuid
+  publicId     String      @unique @map("public_id")
+  version      Int
+  format       String
+  name         String?
+  createdAt    DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  uploadedBy User @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
+
+  @@index([purpose, subjectId])
+  @@map("private_files")
 }
 
 // ---------- Identity checks ----------
@@ -251,12 +284,22 @@ model Property {
   amenities          Json         @default("[]")
   description        String       @default("")
   verificationStatus KycStatus    @default(NOT_STARTED) @map("verification_status")
+  // The property's unique code, like RT-7KQ2-9XHM. Printed as a QR code that opens the listing.
+  code               String       @unique
+  // Where the lister stood when they pinned it with their phone's GPS, and how accurate it was.
+  lat                Float?
+  lng                Float?
+  pinAccuracyM       Int?         @map("pin_accuracy_m")
+  pinnedAt           DateTime?    @map("pinned_at") @db.Timestamptz(3)
+  // Set when an inspection officer's check-in lands within range of the pin.
+  locationVerifiedAt DateTime?    @map("location_verified_at") @db.Timestamptz(3)
   createdAt          DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt          DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
   deletedAt          DateTime?    @map("deleted_at") @db.Timestamptz(3)
 
-  lister  User     @relation(fields: [listerId], references: [id], onDelete: Restrict)
-  listing Listing?
+  lister      User         @relation(fields: [listerId], references: [id], onDelete: Restrict)
+  listing     Listing?
+  inspections Inspection[]
 
   @@index([listerId])
   @@map("properties")
@@ -384,6 +427,7 @@ model Interest {
   terms         LandlordTerms          @relation(fields: [termsId], references: [id])
   report        CharacterReport?
   statusHistory InterestStatusChange[]
+  inspections   Inspection[]
 
   @@index([seekerId])
   @@index([listingId])
@@ -515,4 +559,106 @@ model AuditLog {
   @@index([entityType, entityId])
   @@index([createdAt])
   @@map("audit_logs")
+}
+
+enum OfficerApplicationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  REVOKED
+}
+
+// A verified person asking to become an inspection officer. An admin approves it, which adds
+// the OFFICER role, and can revoke it later.
+model OfficerApplication {
+  id           String                   @id @default(uuid()) @db.Uuid
+  userId       String                   @map("user_id") @db.Uuid
+  // The states and LGAs they can visit: [{ state, lga }].
+  areas        Json
+  experience   String
+  availability String
+  status       OfficerApplicationStatus @default(PENDING)
+  reviewedById String?                  @map("reviewed_by") @db.Uuid
+  reviewedAt   DateTime?                @map("reviewed_at") @db.Timestamptz(3)
+  reviewNote   String?                  @map("review_note")
+  createdAt    DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user       User  @relation("OfficerApplicant", fields: [userId], references: [id], onDelete: Restrict)
+  reviewedBy User? @relation("OfficerReviewer", fields: [reviewedById], references: [id])
+
+  @@index([userId])
+  @@index([status])
+  @@map("officer_applications")
+}
+
+enum InspectionStatus {
+  REQUESTED
+  ASSIGNED
+  CONFIRMED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+enum InspectionOutcome {
+  MATCHES_LISTING
+  MINOR_ISSUES
+  DOES_NOT_MATCH
+}
+
+// A visit by an inspection officer, requested by a renter whose interest the landlord approved.
+model Inspection {
+  id               String             @id @default(uuid()) @db.Uuid
+  interestId       String             @map("interest_id") @db.Uuid
+  propertyId       String             @map("property_id") @db.Uuid
+  requestedById    String             @map("requested_by") @db.Uuid
+  officerId        String?            @map("officer_id") @db.Uuid
+  status           InspectionStatus   @default(REQUESTED)
+  // The times the renter offered, as ISO strings; the admin picks one when assigning.
+  slots            Json
+  scheduledFor     DateTime?          @map("scheduled_for") @db.Timestamptz(3)
+  // The officer's GPS check-in at the property, and how far it was from the lister's pin.
+  checkInLat       Float?             @map("check_in_lat")
+  checkInLng       Float?             @map("check_in_lng")
+  checkInAccuracyM Int?               @map("check_in_accuracy_m")
+  checkInDistanceM Int?               @map("check_in_distance_m")
+  checkedInAt      DateTime?          @map("checked_in_at") @db.Timestamptz(3)
+  // { itemKey: "OK" | "ISSUE" | "NA" } for the fixed checklist in features/inspections.
+  checklist        Json               @default("{}")
+  notes            String?
+  outcome          InspectionOutcome?
+  completedAt      DateTime?          @map("completed_at") @db.Timestamptz(3)
+  createdAt        DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  interest      Interest                 @relation(fields: [interestId], references: [id], onDelete: Restrict)
+  property      Property                 @relation(fields: [propertyId], references: [id], onDelete: Restrict)
+  requestedBy   User                     @relation("InspectionRequester", fields: [requestedById], references: [id], onDelete: Restrict)
+  officer       User?                    @relation("InspectionOfficer", fields: [officerId], references: [id])
+  statusHistory InspectionStatusChange[]
+
+  @@index([interestId])
+  @@index([officerId])
+  @@index([status])
+  @@map("inspections")
+}
+
+// Append-only record of every inspection status change, like interest_status_history.
+model InspectionStatusChange {
+  id           String            @id @default(uuid()) @db.Uuid
+  seq          BigInt            @unique @default(autoincrement())
+  inspectionId String            @map("inspection_id") @db.Uuid
+  fromStatus   InspectionStatus? @map("from_status")
+  toStatus     InspectionStatus  @map("to_status")
+  actorId      String?           @map("actor_id") @db.Uuid
+  reason       String?
+  createdAt    DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  inspection Inspection @relation(fields: [inspectionId], references: [id], onDelete: Restrict)
+  actor      User?      @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([inspectionId, createdAt])
+  @@map("inspection_status_history")
 }

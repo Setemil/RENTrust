@@ -11,15 +11,6 @@
       "port": 5050
     },
     {
-      "name": "api-preview-db",
-      "runtimeExecutable": "sh",
-      "runtimeArgs": [
-        "-c",
-        "cd server && set -a && . ./.env && set +a && DATABASE_URL=\"${DATABASE_URL%/*}/rentrust_preview\" PORT=5097 RESEND_API_KEY= CLIENT_URL=http://localhost:5174 npx tsx index.ts"
-      ],
-      "port": 5097
-    },
-    {
       "name": "web",
       "runtimeExecutable": "sh",
       "runtimeArgs": [
@@ -29,13 +20,31 @@
       "port": 5173
     },
     {
+      "name": "api-preview-db",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd server && set -a && . ./.env && set +a && DATABASE_URL=\"${DATABASE_URL%/*}/rentrust_preview\" PORT=5097 RESEND_API_KEY= CLIENT_URL=http://localhost:5176 ADMIN_URL=http://localhost:5177 npx tsx index.ts"
+      ],
+      "port": 5097
+    },
+    {
       "name": "web-preview-db",
       "runtimeExecutable": "sh",
       "runtimeArgs": [
         "-c",
-        "cd web && VITE_API_URL=http://localhost:5097/api/v1 npx vite --port 5174 --strictPort"
+        "cd web && VITE_API_URL=http://localhost:5097/api/v1 VITE_ADMIN_URL=http://localhost:5177 VITE_MAIN_URL=http://localhost:5176 npx vite --port 5176 --strictPort"
       ],
-      "port": 5174
+      "port": 5176
+    },
+    {
+      "name": "admin-preview-db",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd web && VITE_API_URL=http://localhost:5097/api/v1 VITE_ADMIN_URL=http://localhost:5177 VITE_MAIN_URL=http://localhost:5176 npx vite --config vite.admin.config.ts --port 5177 --strictPort"
+      ],
+      "port": 5177
     }
   ]
 }

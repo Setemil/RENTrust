@@ -2,6 +2,18 @@ import { prisma } from "../shared/db";
 import { RoleName, type Prisma } from "../generated/prisma/client";
 import { hashPassword } from "../features/auth/users";
 import { CONSENT_DOC_VERSION } from "../features/account/consent";
+import { newPropertyCode } from "../features/properties/listing";
+import { storedPhone } from "../shared/format";
+
+// Rough centres of each seeded area, so test listings carry a GPS pin like real ones.
+const PINS: Record<string, [number, number]> = {
+  Yaba: [6.5095, 3.3711],
+  "Lekki Phase 1": [6.4474, 3.4723],
+  "Ikeja GRA": [6.5786, 3.3519],
+  "Wuse 2": [9.0796, 7.4697],
+  Gwarinpa: [9.1099, 7.4042],
+  "Central Business District": [9.0579, 7.4951],
+};
 
 // Test data. Every account uses the same password: SEED_PASSWORD if set (always set it for a
 // hosted environment, since the default is published in the README), otherwise "rentrust-test".
@@ -43,7 +55,7 @@ type SeedListing = {
   owner: string;
   status: "LIVE" | "PENDING_REVIEW" | "DRAFT";
   propertyVerified: boolean;
-  property: Omit<Prisma.PropertyCreateWithoutListerInput, "listing">;
+  property: Omit<Prisma.PropertyCreateWithoutListerInput, "listing" | "code">;
   listing: { rentAmount: number; rentPeriod: "YEAR" | "MONTH" | "NIGHT"; serviceCharge?: number; otherCharges?: { label: string; amount: number }[] };
   terms: Prisma.InputJsonObject;
 };
@@ -130,6 +142,10 @@ const listings: SeedListing[] = [
 ];
 
 async function main() {
+  // Test accounts with a known password must never land in the live database by accident.
+  if (process.env.NODE_ENV === "production" && process.env.ALLOW_SEED !== "true") {
+    throw new Error("Refusing to seed with NODE_ENV=production. Set ALLOW_SEED=true if this really is a test database (staging).");
+  }
   for (const name of Object.values(RoleName)) {
     await prisma.role.upsert({ where: { name }, update: {}, create: { name } });
   }
@@ -144,7 +160,7 @@ async function main() {
       update: {},
       create: {
         email: u.email,
-        phone: u.phone,
+        phone: storedPhone(u.phone)!,
         passwordHash,
         userType: u.userType ?? "IND",
         profile: u.profile,
@@ -184,6 +200,8 @@ async function main() {
       const property = await prisma.property.create({
         data: {
           ...l.property,
+          code: newPropertyCode(),
+          ...(PINS[l.property.area] ? { lat: PINS[l.property.area][0], lng: PINS[l.property.area][1], pinAccuracyM: 12, pinnedAt: new Date() } : {}),
           listerId: owner,
           listedAs: l.owner.startsWith("agent") ? "AGENT" : "OWNER",
           verificationStatus: l.propertyVerified ? "VERIFIED" : "PENDING",

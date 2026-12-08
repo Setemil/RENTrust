@@ -7,9 +7,11 @@ import { Field, SelectField, TextAreaField, formStyles } from "../Form";
 import { furnishingLabel, listingStatusLabel, money, rent, shortDate, typeLabel } from "../format";
 import PlotMark from "../PlotMark";
 import type { ListingStatus, OwnProperty } from "../types";
-import { Empty, ErrorNote, Loading, Page, Schedule, Section, Status, TestNote, type BeaconState, uiStyles } from "../ui";
+import { Empty, ErrorNote, Loading, Page, Schedule, Section, Status, type BeaconState, uiStyles } from "../ui";
 import { useAction, useApi } from "../useApi";
+import { PinLocation, PropertyQr } from "../Location";
 import { PhotoManager } from "../Photos";
+import { PrivateFiles } from "../PrivateFiles";
 import { TermsList } from "./ListingDetail";
 import { TermsFields, readTerms } from "./PropertyForm";
 import styles from "./Properties.module.css";
@@ -118,13 +120,18 @@ const evidence = {
 function SubmitPanel({ property, onDone }: { property: OwnProperty; onDone: () => void }) {
   const submit = useAction();
   const [refError, setRefError] = useState("");
+  const [docError, setDocError] = useState("");
   const kind = property.listedAs === "AGENT" ? "MANDATE" : "OWNERSHIP";
   const needsEvidence = property.verificationStatus === "NOT_STARTED" || property.verificationStatus === "REJECTED";
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = Object.fromEntries(new FormData(event.currentTarget));
-    if (needsEvidence && !String(data.reference ?? "").trim()) return setRefError("Enter the document's reference or number.");
+    const noRef = needsEvidence && !String(data.reference ?? "").trim();
+    const noDoc = needsEvidence && !property.documents.length;
+    setRefError(noRef ? "Enter the document's reference or number." : "");
+    setDocError(noDoc ? "Add a photo or PDF of the document." : "");
+    if (noRef || noDoc) return;
     if (await submit.run(`/properties/${property.id}/submit`, "POST", data)) onDone();
   }
 
@@ -134,8 +141,24 @@ function SubmitPanel({ property, onDone }: { property: OwnProperty; onDone: () =
         <>
           <SelectField label={kind === "MANDATE" ? "Your authority to let it" : "Proof of ownership"} name="documentType" options={evidence[kind]} />
           <Field label="Document reference or number" name="reference" error={refError} onInput={() => setRefError("")} placeholder={kind === "MANDATE" ? "LOA/2026/014" : "C of O LA/2019/0457"} />
+          <div className={formStyles.field}>
+            <p className={formStyles.label}>Copy of the document</p>
+            {property.photosEnabled ? (
+              <PrivateFiles
+                files={property.documents}
+                base={`/properties/${property.id}/documents`}
+                editable
+                max={6}
+                addLabel={property.documents.length ? "Add another page" : "Add the document"}
+                hint="PDF or a clear photo of each page, up to 10 MB. Only RENTrust's reviewers see it."
+                onChange={() => { setDocError(""); onDone(); }}
+              />
+            ) : (
+              <p className={uiStyles.muted}>Document uploads aren't switched on here yet.</p>
+            )}
+            {docError && <p className={formStyles.error} role="alert">{docError}</p>}
+          </div>
           <TextAreaField label="Anything the reviewer should know (optional)" name="notes" rows={2} maxLength={500} />
-          <TestNote>Document upload arrives with the secure document vault. For now, enter the reference and an admin checks it by hand.</TestNote>
         </>
       )}
       {submit.error && <p className={formStyles.alert} role="alert">{submit.error}</p>}
@@ -175,8 +198,14 @@ function TermsEditor({ property, onDone, onCancel }: { property: OwnProperty; on
 function PathToLive({ property, verified, onChange }: { property: OwnProperty; verified: boolean; onChange: () => void }) {
   const status = property.listing.status;
   const docs = property.verificationStatus;
+  const pinned = property.lat !== null;
   const steps: { label: string; state: BeaconState; note: string }[] = [
     { label: "Your identity", state: verified ? "verified" : "open", note: verified ? "Verified." : "Finish your identity check on Home first." },
+    {
+      label: "Location pinned",
+      state: property.locationVerifiedAt ? "verified" : pinned ? "pending" : "open",
+      note: property.locationVerifiedAt ? "Confirmed on site by an inspection officer." : pinned ? `Pinned to within ${property.pinAccuracyM} m. An officer confirms it on site.` : "Stand at the property and pin it with your phone (Location).",
+    },
     {
       label: property.listedAs === "AGENT" ? "Your authority to let it" : "Ownership documents",
       state: docs === "VERIFIED" ? "verified" : docs === "PENDING" ? "pending" : docs === "REJECTED" ? "rejected" : "open",
@@ -327,7 +356,15 @@ export function PropertyDetail() {
             )}
           </Section>
 
+          <PinLocation property={p} onChange={reload} />
+
           <PhotoManager property={p} onChange={reload} />
+
+          {p.documents.length > 0 && p.verificationStatus !== "NOT_STARTED" && p.verificationStatus !== "REJECTED" && (
+            <Section title={p.listedAs === "AGENT" ? "Authority documents" : "Ownership documents"} meta={p.verificationStatus === "VERIFIED" ? "Verified" : "Being checked"} id="documents-title">
+              <PrivateFiles files={p.documents} base={`/properties/${p.id}/documents`} editable={false} max={6} addLabel="" hint="" onChange={reload} />
+            </Section>
+          )}
 
           <Section title="Details" id="details-title">
             <Schedule
@@ -349,6 +386,7 @@ export function PropertyDetail() {
         <div className={uiStyles.stack}>
           <PathToLive property={p} verified={user?.kycStatus === "VERIFIED"} onChange={reload} />
           <Availability property={p} onChange={reload} />
+          <PropertyQr property={p} />
         </div>
       </div>
     </Page>

@@ -1,11 +1,12 @@
 # Deploy to Railway
 
-RENTrust runs on Railway as one project with two environments, each with its own **database**, **server** (API) and **web** app:
+RENTrust runs on Railway as one project with two environments, each with its own **database**, **server** (API), **web** app and **admin** (staff) site:
 
 | | Production | Staging |
 | --- | --- | --- |
 | Deploys from | `main` | `alpha` |
 | Web | `https://rentrust.ng` | `https://staging.rentrust.ng` |
+| Staff site | `https://admin.rentrust.ng` | `https://admin-staging.rentrust.ng` |
 | API | `https://api.rentrust.ng` | `https://api-staging.rentrust.ng` |
 
 A push to a branch redeploys whichever of the server or web folders changed, in that branch's environment. Sections 1 to 5 build one environment; do them in staging, then repeat in production with the differences in [section 6](#6-staging-and-production). Sections 7 and 8 put the domain and email on top.
@@ -59,6 +60,17 @@ There is no `railway.json` in the repo. Railway has deprecated those files and n
 4. **Settings → Networking → Generate Domain**, with port **8080**.
 5. Go back to the **server's** variables and set `CLIENT_URL` to the web address, starting with `https://` and with no slash at the end, for example `https://web-production-1234.up.railway.app`. Without it, the browser refuses the app's calls to the API.
 
+### The staff site
+
+The staff site (checks, documents, listings, officers, inspections) is built from the same `/web` folder as a second service.
+
+1. **Create → GitHub Repo → RENTrust** once more. Rename it `admin`.
+2. In **Settings**: **Root Directory** `/web`, the same **Branch** as `web`, **Watch Paths** `/web/**`, **Build Command** `npm run build:admin`.
+3. In **Variables**: `PORT` = `8080`, `SITE` = `admin`, and the same `VITE_API_URL` as the web app. It is always served with `noindex`.
+4. **Settings → Networking → Generate Domain**, port **8080**.
+5. On the **server**, set `ADMIN_URL` to this address (no slash at the end). Admin emails link here, and the API only accepts browser calls from `CLIENT_URL` and `ADMIN_URL`.
+6. On **both** `web` and `admin`, set `VITE_MAIN_URL` (the web address) and `VITE_ADMIN_URL` (this address), so each links to the other. Redeploy both.
+
 ## 4. Add the test accounts (staging only, once)
 
 Install the Railway CLI (`npm i -g @railway/cli`), then from the repo:
@@ -78,10 +90,10 @@ railway ssh --service server --environment staging
 Inside that shell, run:
 
 ```bash
-npx prisma db seed
+ALLOW_SEED=true npx prisma db seed
 ```
 
-Never run the seed on a database real people use: it adds test accounts that anyone who knows the password can sign in to.
+The seed refuses to run without `ALLOW_SEED=true`, because Railway sets `NODE_ENV=production` in every environment. Never run the seed on a database real people use: it adds test accounts that anyone who knows the password can sign in to.
 
 ## 5. Check the whole loop
 
@@ -97,10 +109,15 @@ Switch environment with the menu at the top of the Railway project. Each environ
 | `DATABASE_URL` | that environment's own `Postgres` | that environment's own `Postgres` |
 | `JWT_SECRET` | its own random value | a different one |
 | `CLIENT_URL` (server) | `https://rentrust.ng` | `https://staging.rentrust.ng` |
-| `VITE_API_URL` (web) | `https://api.rentrust.ng/api/v1` | `https://api-staging.rentrust.ng/api/v1` |
+| `ADMIN_URL` (server) | `https://admin.rentrust.ng` | `https://admin-staging.rentrust.ng` |
+| `VITE_API_URL` (web, admin) | `https://api.rentrust.ng/api/v1` | `https://api-staging.rentrust.ng/api/v1` |
+| `VITE_MAIN_URL` / `VITE_ADMIN_URL` (web, admin) | `https://rentrust.ng` / `https://admin.rentrust.ng` | `https://staging.rentrust.ng` / `https://admin-staging.rentrust.ng` |
+| `VITE_ENV` (web) | `production` (hides the "Test site" strip) | leave unset |
+| `DOJAH_APP_ID`, `DOJAH_SECRET_KEY` (server) | live keys | sandbox keys |
+| `DOJAH_BASE_URL` (server) | `https://api.dojah.io` | `https://sandbox.dojah.io` |
 | `EMAIL_FROM` (server) | `RENTrust <mail@rentrust.ng>` | `RENTrust Staging <mail@rentrust.ng>` |
 | `RESEND_API_KEY` (server) | its own key | a different key |
-| `TEST_MODE` (server) | `false` | `true` |
+| `TEST_MODE` (server) | `false` | `false` once Resend works, so testers get real emails. Phone checks show "coming soon" until Termii is connected. |
 | `NOINDEX` (web) | leave unset | `true`, to keep staging out of search engines |
 | Test accounts (section 4) | **never** | yes |
 
@@ -126,10 +143,10 @@ npm run admin:grant -- setemi.loye@rentrust.ng
 
 1. Sign up to Cloudflare with `rentrust.org@gmail.com`, then **Add a domain** → `rentrust.ng` → the Free plan.
 2. In GO54, replace the domain's nameservers with the two Cloudflare shows. Wait until Cloudflare marks the domain **Active**.
-3. In Railway, open each service's **Settings → Networking → Custom Domain** and add its address, with port **8080**: `rentrust.ng` (production web), `api.rentrust.ng` (production server), `staging.rentrust.ng` (staging web), `api-staging.rentrust.ng` (staging server).
+3. In Railway, open each service's **Settings → Networking → Custom Domain** and add its address, with port **8080**: `rentrust.ng` (production web), `api.rentrust.ng` (production server), `staging.rentrust.ng` (staging web), `api-staging.rentrust.ng` (staging server), `admin.rentrust.ng` and `admin-staging.rentrust.ng` (staff sites).
 4. For each one, Railway shows a **CNAME** and a **TXT** record. Copy both into Cloudflare → **DNS**. Set every CNAME to **DNS only** (grey cloud). Proxying adds a second hop, which would break `TRUST_PROXY=1`.
 5. Send `www` to the bare domain, because the API accepts only one web address. In Cloudflare add an **A** record `www` → `192.0.2.1`, **Proxied**, then under **Rules → Redirect Rules** use the "Redirect from WWW to root" template.
-6. Update `CLIENT_URL` and `VITE_API_URL` (section 6) and redeploy. `VITE_API_URL` only takes effect when the web app is rebuilt.
+6. Update `CLIENT_URL`, `ADMIN_URL`, `VITE_API_URL`, `VITE_MAIN_URL` and `VITE_ADMIN_URL` (section 6) and redeploy. `VITE_API_URL` only takes effect when the web app is rebuilt.
 
 ## 8. Email
 
@@ -171,10 +188,12 @@ v=DMARC1; p=none; rua=mailto:contact@rentrust.ng
 
 - [ ] **Resend domain verified** ([section 8](#8-email)). Until then Resend only delivers to your own Resend account's address.
 - [ ] **`RESEND_API_KEY` and `EMAIL_FROM` set** on the server. Sign up with a fresh address and check the code arrives by email, not on screen.
-- [ ] **Termii set up.** At least one route connected: an approved sender ID for SMS, or a WhatsApp device and approved authentication template. Ask Termii support to switch on the DND route so SMS reaches numbers on Do Not Disturb. Top up the balance. Confirm a phone number on staging and check the code arrives.
-- [ ] **Cloudinary keys set.** As a landlord, add a photo to a draft listing.
+- [ ] **Termii (later).** Until a route is connected the phone step shows "coming soon" and isn't required. When it is: an approved sender ID for SMS, or a WhatsApp device and approved authentication template; ask Termii support to switch on the DND route; top up; confirm a phone number on staging.
+- [ ] **Dojah sandbox keys set** on staging. Sign up and pass the identity check with Dojah's sandbox test NIN and any selfie.
+- [ ] **Cloudinary keys set.** As a landlord, add a photo and an ownership document (a PDF) to a draft listing, then open the document from the staff site. If the PDF won't open, allow PDF delivery in Cloudinary → Settings → Security.
+- [ ] **Staff site up** at `admin-staging.rentrust.ng`, with `ADMIN_URL`, `VITE_MAIN_URL` and `VITE_ADMIN_URL` set.
 - [ ] **Keys never pasted anywhere public.** If a key was ever shared in a chat, a ticket or a commit, regenerate it and update the variable.
-- [ ] **`TEST_MODE`:** it only matters for a route that isn't connected, whose codes it shows on screen, so anyone could "confirm" any number that way. Once email and at least one phone route are connected, remove `TEST_MODE`.
+- [ ] **`TEST_MODE=false`** (or unset) once email works, so nothing is confirmed by a code shown on screen.
 - [ ] **Backups:** in the Postgres service, turn on backups (Railway's **Backups** tab) so a bad migration or mistake can be undone.
 - [ ] **Admin accounts** in production ([section 6](#6-staging-and-production)). On staging, the seeded `admin@rentrust.test` uses `SEED_PASSWORD`; keep that secret.
 

@@ -1,3 +1,4 @@
+import { randomInt } from "node:crypto";
 import type { ListingStatus, Prisma } from "../../generated/prisma/client";
 import { photoUrls } from "../../shared/cloudinary";
 import { audit } from "../../shared/audit";
@@ -9,6 +10,21 @@ import { int, oneOf, str } from "../../shared/input";
 // (toMarketListing), and the one way to change a listing's status (setListingStatus).
 
 export const STATES = ["Lagos", "FCT Abuja"] as const;
+
+// Crockford's base32: no I, L, O or U, so a code read aloud or off a sign can't be misread.
+const CODE_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+
+// A property's unique code, like RT-7KQ2-9XHM. Random, so codes can't be guessed in sequence.
+export function newPropertyCode() {
+  const pick = () => Array.from({ length: 4 }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join("");
+  return `RT-${pick()}-${pick()}`;
+}
+
+// Where a property stands on the map, as listings show it: pinned by the lister's phone, and
+// confirmed once an inspection officer checks in on the spot.
+export function locationPart(property: { lat: number | null; pinnedAt: Date | null; pinAccuracyM: number | null; locationVerifiedAt: Date | null }) {
+  return { pinned: property.lat !== null, pinnedAt: property.pinnedAt, accuracyM: property.pinAccuracyM, confirmedAt: property.locationVerifiedAt };
+}
 export const PROPERTY_TYPES = ["RESIDENTIAL", "SHORT_LET", "OFFICE"] as const;
 export const FURNISHING = ["UNFURNISHED", "SEMI_FURNISHED", "FURNISHED"] as const;
 export const RENT_PERIODS = ["YEAR", "MONTH", "NIGHT"] as const;
@@ -137,6 +153,8 @@ export function toMarketListing(listing: ListingWithProperty, viewer: { kycStatu
       amenities: property.amenities,
       description: property.description,
       verificationStatus: property.verificationStatus,
+      code: property.code,
+      location: locationPart(property),
     },
     lister: {
       name: personName(property.lister),

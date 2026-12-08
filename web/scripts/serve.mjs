@@ -1,4 +1,5 @@
-// Serves the built web app (web/dist) on a host such as Railway: `npm run build`, then `npm start`.
+// Serves a built web app on a host such as Railway: the main site (web/dist, `npm run build`) or,
+// with SITE=admin, the staff site (web/dist-admin, `npm run build:admin`). Then `npm start`.
 // It is a single-page app, so any path that isn't a file (/app/listings, /login…) gets
 // index.html and the app's router takes over. Plain Node, no packages.
 import { createReadStream } from "node:fs";
@@ -7,10 +8,11 @@ import { createServer } from "node:http";
 import { extname, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const DIST = fileURLToPath(new URL("../dist", import.meta.url));
+const DIST = fileURLToPath(new URL(process.env.SITE === "admin" ? "../dist-admin" : "../dist", import.meta.url));
 const PORT = Number(process.env.PORT) || 4173;
-// Set NOINDEX=true on staging, so search engines never list the test site.
-const NOINDEX = process.env.NOINDEX === "true";
+// Set NOINDEX=true on staging, so search engines never list the test site. The staff site is
+// never indexed.
+const NOINDEX = process.env.NOINDEX === "true" || process.env.SITE === "admin";
 
 const TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -64,4 +66,4 @@ createServer(async (req, res) => {
     res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" });
     res.end("Bad request");
   }
-}).listen(PORT, () => console.log(`Serving web/dist on port ${PORT}`));
+}).listen(PORT, () => console.log(`Serving ${DIST} on port ${PORT}`));

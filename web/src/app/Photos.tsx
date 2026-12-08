@@ -1,10 +1,11 @@
 import { useRef, useState, type ChangeEvent } from "react";
-import { ApiError, api } from "./api";
+import { ApiError } from "./api";
 import { useAuth } from "./auth";
 import { Section, uiStyles } from "./ui";
 import { useAction } from "./useApi";
 import { useToast } from "./toast";
 import type { OwnProperty, Photo } from "./types";
+import { uploadFile } from "./uploads";
 import styles from "./Photos.module.css";
 
 // Listing photos. The lister manages them on the property page (PhotoManager); renters see them
@@ -15,22 +16,8 @@ const MAX_PHOTOS = 12;
 const MAX_BYTES = 10 * 1024 * 1024; // Cloudinary's free-plan limit per image
 const ACCEPT = "image/jpeg,image/png,image/webp";
 
-type Signature = { uploadUrl: string; fields: Record<string, string | number> };
-
-async function uploadPhoto(propertyId: string, file: File, token: string | null) {
-  const { uploadUrl, fields } = await api<Signature>(`/properties/${propertyId}/photos/upload`, { method: "POST", token });
-  const form = new FormData();
-  for (const [key, value] of Object.entries(fields)) form.append(key, String(value));
-  form.append("file", file);
-  const res = await fetch(uploadUrl, { method: "POST", body: form });
-  const reply = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(reply.error?.message ? `Cloudinary: ${reply.error.message}` : "The photo didn't upload. Try again.");
-  await api(`/properties/${propertyId}/photos`, {
-    method: "POST",
-    token,
-    body: { publicId: reply.public_id, version: reply.version, signature: reply.signature, width: reply.width, height: reply.height },
-  });
-}
+const uploadPhoto = (propertyId: string, file: File, token: string | null) =>
+  uploadFile({ signPath: `/properties/${propertyId}/photos/upload`, savePath: `/properties/${propertyId}/photos`, file, token });
 
 export function PhotoManager({ property, onChange }: { property: OwnProperty; onChange: () => void }) {
   const { token } = useAuth();

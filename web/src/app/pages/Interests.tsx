@@ -2,11 +2,12 @@ import { Link, useParams } from "react-router";
 import button from "../../components/Button.module.css";
 import TitleBlock from "../../components/TitleBlock";
 import { formStyles } from "../Form";
-import { interestStatusLabel, rent, shortDate } from "../format";
+import { dateTime, inspectionStatusLabel, interestStatusLabel, rent, shortDate } from "../format";
 import Traverse from "../Traverse";
 import type { InterestRow, InterestStatus, SeekerInterest } from "../types";
 import { Empty, ErrorNote, Loading, Page, Schedule, Section, Status, type BeaconState, uiStyles } from "../ui";
 import { useAction, useApi } from "../useApi";
+import { RequestInspection, inspectionBeacon } from "./Inspections";
 import table from "./Table.module.css";
 
 export function interestBeacon(status: InterestStatus): BeaconState {
@@ -32,7 +33,7 @@ export function InterestList() {
             </Link>
           }
         >
-          Open a listing, read the landlord's terms, then show interest. The landlord sees a short character report and decides.
+          Open a listing, read the landlord's terms, then show interest. The landlord receives a short introduction of you and decides.
         </Empty>
       )}
       {interests.length > 0 && (
@@ -80,9 +81,11 @@ export function InterestDetail() {
   if (error || !data) return <Page title="Interest" back={back}><ErrorNote message={error?.message ?? "Not found"} retry={reload} /></Page>;
 
   const i = data.interest;
-  const canWithdraw = ["REPORT_REQUESTED", "REPORT_READY", "AWAITING_DECISION"].includes(i.status);
+  const canWithdraw = ["REPORT_REQUESTED", "REPORT_READY", "AWAITING_DECISION", "APPROVED"].includes(i.status) && i.inspection?.status !== "IN_PROGRESS";
+  // A new request makes sense before the first inspection, or after one that didn't happen.
+  const canRequest = !i.inspection || ["CANCELLED", "NO_SHOW"].includes(i.inspection.status);
   const headline: Record<string, string> = {
-    APPROVED: "The landlord approved your interest. RENTrust will open inspection scheduling for you next.",
+    APPROVED: "The landlord approved your interest. Ask RENTrust to inspect the property before you commit.",
     REJECTED: "The landlord decided not to go ahead. Your account and checks are unaffected, and you can show interest in other listings.",
     WITHDRAWN: "You withdrew this interest.",
   };
@@ -95,9 +98,30 @@ export function InterestDetail() {
     <Page
       title={i.listing.title}
       back={back}
-      intro={headline[i.status] ?? "Your character report goes to the landlord, who then approves or rejects your interest. You'll be notified either way."}
+      intro={(i.status === "APPROVED" && i.inspection && !canRequest
+        ? i.inspection.status === "COMPLETED"
+          ? "The landlord approved your interest, and the inspection report is ready."
+          : "The landlord approved your interest. Your inspection is under way."
+        : headline[i.status]) ?? "RENTrust sent the landlord a short introduction of you. They approve or reject your interest, and you'll be notified either way."}
       actions={<Status state={interestBeacon(i.status)}>{interestStatusLabel[i.status]}</Status>}
     >
+      {i.status === "APPROVED" && (
+        <div className={uiStyles.twoCol} style={{ marginBottom: "var(--space-5)" }}>
+          {i.inspection && (
+            <TitleBlock title="Inspection" meta={i.inspection.scheduledFor ? dateTime(i.inspection.scheduledFor) : ""}>
+              <div className={uiStyles.stack}>
+                <Status state={inspectionBeacon(i.inspection.status)}>{inspectionStatusLabel[i.inspection.status]}</Status>
+                <div>
+                  <Link to={`/app/inspections/${i.inspection.id}`} className={`${button.button} ${button.small} ${button.outline}`}>
+                    {i.inspection.status === "COMPLETED" ? "Read the report" : "Open the inspection"}
+                  </Link>
+                </div>
+              </div>
+            </TitleBlock>
+          )}
+          {canRequest && <RequestInspection interestId={i.id} />}
+        </div>
+      )}
       <Section title="Progress" id="progress-title">
         <Traverse status={i.status} history={i.history} viewer="seeker" />
       </Section>
@@ -113,11 +137,12 @@ export function InterestDetail() {
             ]}
           />
         </Section>
-        <TitleBlock title="Your character report" meta={i.reportStatus === "READY" ? "Ready" : i.reportStatus === "REQUESTED" ? "Being prepared" : "–"}>
+        <TitleBlock title="Your introduction" meta={i.reportStatus === "READY" ? "Sent to the landlord" : i.reportStatus === "REQUESTED" ? "Being prepared" : "–"}>
           <div className={uiStyles.stack}>
+            {i.introduction && <blockquote className={uiStyles.introduction}>{i.introduction}</blockquote>}
             <p className={uiStyles.small}>
-              The landlord sees your name, account type, which of your checks are complete, and when you joined. Nothing else, and no scores.
-              Each time they open it is logged.
+              This is all the landlord receives about you: your name, whether your identity is verified, and the work details from your{" "}
+              <Link to="/app/profile">profile</Link>. Each time they open it is logged.
             </p>
             {canWithdraw && (
               <>

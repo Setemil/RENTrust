@@ -1,7 +1,7 @@
 // End-to-end check of every API feature: sign-up, checks, properties, moderation, marketplace,
 // interests, notifications and admin. Run it with `npm run smoke` (see smoke.sh), which gives it
 // a fresh throwaway database. When you add a feature, add its checks at the bottom.
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -10,10 +10,21 @@ import { promisify } from 'node:util';
 // set termiiFails to make it refuse the next one the way Termii does.
 const termii=[]; let termiiFails=false;
 const fakeTermii=createServer((req,res)=>{let s='';req.on('data',d=>s+=d).on('end',()=>{const body=JSON.parse(s||'{}');termii.push({path:req.url,body});res.setHeader('content-type','application/json');if(termiiFails){termiiFails=false;res.statusCode=400;return res.end(JSON.stringify({message:'Insufficient balance'}));}res.end(JSON.stringify({code:'ok',message_id_str:'smoke-'+termii.length,balance:100}));});}).listen(5098);
+// A fake Dojah (smoke.sh points DOJAH_BASE_URL here). NIN 70123456789 is Sam Smoke, born
+// 1 May 1990; 70000000000 belongs to someone else's name; any other NIN has no record. A selfie
+// whose base64 is "b3RoZXI=" ("other") doesn't match. RC 1261103 is Smoke Holdings Limited.
+const dojah=[];
+const NIN={'70123456789':{firstname:'SAM',surname:'SMOKE',birthdate:'01-05-1990'},'70000000000':{firstname:'SAMANTHA',surname:'OTHER',birthdate:'01-05-1990'}};
+const fakeDojah=createServer((req,res)=>{let s='';req.on('data',d=>s+=d).on('end',()=>{const url=new URL(req.url,'http://x');const body=JSON.parse(s||'{}');dojah.push({path:url.pathname,query:Object.fromEntries(url.searchParams),body,headers:req.headers});res.setHeader('content-type','application/json');
+  const send=(status,json)=>{res.statusCode=status;res.end(JSON.stringify(json));};
+  if(url.pathname==='/api/v1/kyc/nin/verify'){const p=NIN[body.nin];if(!p)return send(404,{error:'NIN not found'});return send(200,{entity:{nin:'7*****',...p,selfie_verification:{match:body.selfie_image!=='b3RoZXI=',confidence_value:body.selfie_image==='b3RoZXI='?12.5:99.8}}});}
+  if(url.pathname==='/api/v1/kyc/cac/basic'){if(url.searchParams.get('rc_number')!=='1261103')return send(404,{error:'Not found'});return send(200,{entity:{company_name:'SMOKE HOLDINGS LIMITED',status:'ACTIVE',rc_number:'1261103'}});}
+  send(404,{error:'no route'});});}).listen(5099);
+const SELFIE='data:image/jpeg;base64,c2VsZmll', OTHER_FACE='data:image/jpeg;base64,b3RoZXI=';
 const termiiCode=()=>{const m=termii.at(-1)?.body;return m?.data?.otp??m?.sms?.match(/\d{6}/)?.[0];};
 const B = process.env.SMOKE_URL ?? 'http://localhost:5097/api/v1';
 let fails=0;
-async function call(path,{method='GET',body,token}={}){const r=await fetch(B+path,{method,headers:{'content-type':'application/json',...(token?{authorization:'Bearer '+token}:{})},body:body&&JSON.stringify(body)});return {status:r.status,data:await r.json().catch(()=>null)};}
+async function call(path,{method='GET',body,token}={},base=B){const r=await fetch(base+path,{method,headers:{'content-type':'application/json',...(token?{authorization:'Bearer '+token}:{})},body:body&&JSON.stringify(body)});return {status:r.status,data:await r.json().catch(()=>null)};}
 function ok(name,cond,extra=''){ if(!cond) fails++; console.log((cond?'PASS ':'FAIL ')+name+(cond?'':' '+JSON.stringify(extra))); }
 const login=async e=>(await call('/auth/login',{method:'POST',body:{email:e,password:'rentrust-test'}})).data.token;
 const admin=await login('admin@rentrust.test'), landlord=await login('landlord@rentrust.test'), renter=await login('renter@rentrust.test');
@@ -25,23 +36,49 @@ r=await call('/properties',{token:renter}); ok('properties forbidden to renter',
 // sign-up journey
 const email=`smoke${Date.now()}@example.test`;
 r=await call('/auth/register',{method:'POST',body:{email,phone:'0809'+String(Date.now()).slice(-7),password:'password123',role:'SEEKER',profile:{firstName:'Sam',lastName:'Smoke',junk:'x'}}}); ok('register',r.status===201&&!('junk' in r.data.user.profile),r);
-const nu=r.data.token;
+const nu=r.data.token; const nuPhone=r.data.user.phone;
+ok('phone stored as +234',/^\+234809\d{7}$/.test(nuPhone),nuPhone);
+r=await call('/auth/register',{method:'POST',body:{email:'other'+email,phone:'+234 '+nuPhone.slice(4,7)+' '+nuPhone.slice(7),password:'password123',role:'SEEKER',profile:{firstName:'Dup'}}}); ok('same number typed differently is a duplicate',r.status===409,r);
+r=await call('/auth/register',{method:'POST',body:{email:'bad'+email,phone:'12345',password:'password123',role:'SEEKER',profile:{firstName:'Bad'}}}); ok('nonsense phone 400',r.status===400,r);
 r=await call('/auth/register',{method:'POST',body:{email,phone:'08011111111',password:'password123'}}); ok('duplicate register 409',r.status===409,r);
 r=await call('/auth/register',{method:'POST',body:{email:'a@b.co',phone:'08022222222',password:'short'}}); ok('short password 400',r.status===400,r);
 r=await call('/auth/me',{token:nu}); ok('me',r.status===200&&r.data.user.roles[0]==='SEEKER'&&!r.data.user.passwordHash,r);
 for(const channel of ['EMAIL','PHONE']){ r=await call('/account/otp/send',{method:'POST',token:nu,body:{channel}}); const code=channel==='PHONE'?termiiCode():r.data.testCode; let w=await call('/account/otp/verify',{method:'POST',token:nu,body:{channel,code:'000000'===code?'111111':'000000'}}); ok('wrong otp '+channel,w.status===400,w); r=await call('/account/otp/verify',{method:'POST',token:nu,body:{channel,code}}); ok('otp '+channel,r.status===200,r); }
-r=await call('/account/verification',{method:'POST',token:nu,body:{idType:'NIN',idNumber:'12345678901',dateOfBirth:'1990-05-01'}}); ok('verification before consents 400',r.status===400,r);
+const ID={nin:'70123456789',dateOfBirth:'1990-05-01',selfie:SELFIE};
+r=await call('/account/verification',{method:'POST',token:nu,body:ID}); ok('verification before consents 400',r.status===400,r);
 r=await call('/account/consents',{method:'POST',token:nu,body:{kinds:['TERMS_OF_SERVICE','PRIVACY_POLICY']}}); ok('consents',r.status===201,r);
 r=await call('/account/status',{token:nu}); ok('terms accepted at version 2.1',r.data.termsAccepted&&r.data.consentVersion==='2.1'&&r.data.termsAcceptedVersion==='2.1',r.data);
+ok('status: phone codes on, Dojah checks',r.data.phoneCodes==='on'&&r.data.identityChecks==='dojah',r.data);
 r=await call('/admin/audit?entityType=User',{token:admin}); ok('accepting terms is audited',r.data.entries.some(e=>e.action==='user.consents_accepted'&&e.after?.docVersion==='2.1'),r.data.entries?.slice(0,3));
 r=await call('/account/status',{token:renter}); ok('seeded accounts accepted the current version',r.data.termsAccepted===true,r.data);
-r=await call('/account/verification',{method:'POST',token:nu,body:{idType:'NIN',idNumber:'12345678901',dateOfBirth:'2015-05-01'}}); ok('under 18 rejected',r.status===400,r);
-r=await call('/account/verification',{method:'POST',token:nu,body:{idType:'NIN',idNumber:'12345678901',dateOfBirth:'1990-05-01'}}); ok('verification submitted',r.status===201,r);
-r=await call('/account/status',{token:nu}); ok('status pending + masked id',r.data.kycStatus==='PENDING'&&r.data.verification.data.idNumber.endsWith('8901')&&r.data.verification.data.idNumber.startsWith('•')&&r.data.termsAccepted,r);
-r=await call('/admin/verifications?subject=USER',{token:admin}); const v=r.data.verifications.find(x=>x.submittedBy.email===email); ok('admin sees check',!!v,r);
-r=await call('/admin/verifications/'+v.id,{method:'PATCH',token:admin,body:{decision:'REJECT'}}); ok('reject needs note',r.status===400,r);
-r=await call('/admin/verifications/'+v.id,{method:'PATCH',token:admin,body:{decision:'APPROVE'}}); ok('approve check',r.status===200,r);
+r=await call('/account/verification',{method:'POST',token:nu,body:{...ID,dateOfBirth:'2015-05-01'}}); ok('under 18 rejected',r.status===400,r);
+r=await call('/account/verification',{method:'POST',token:nu,body:{...ID,nin:'1234'}}); ok('NIN must be 11 digits',r.status===400,r);
+r=await call('/account/verification',{method:'POST',token:nu,body:{...ID,selfie:undefined}}); ok('selfie required',r.status===400,r);
+let dojahCalls=dojah.length;
+r=await call('/account/verification',{method:'POST',token:nu,body:{...ID,nin:'71111111111'}}); ok('unknown NIN: no record',r.status===400&&r.data.error.code==='NO_RECORD',r);
+ok('form errors never reach Dojah',dojah.length===dojahCalls+1,dojah.length-dojahCalls);
+r=await call('/account/verification',{method:'POST',token:nu,body:{...ID,selfie:OTHER_FACE}}); ok('selfie mismatch: rejected at once',r.status===201&&r.data.status==='REJECTED',r);
+r=await call('/account/status',{token:nu}); ok('rejected with a note to try again',r.data.kycStatus==='REJECTED'&&/selfie/.test(r.data.verification.reviewNote),r.data);
+r=await call('/account/verification',{method:'POST',token:nu,body:ID}); ok('NIN + matching selfie: verified at once',r.status===201&&r.data.status==='APPROVED'&&r.data.toast?.kind==='success',r);
+const dj=dojah.at(-1); ok('Dojah request: raw keys, NIN, selfie without data: prefix',dj.path==='/api/v1/kyc/nin/verify'&&dj.headers.appid==='smoke-app'&&dj.headers.authorization==='smoke-dojah'&&dj.body.nin==='70123456789'&&dj.body.selfie_image==='c2VsZmll',dj);
+r=await call('/account/status',{token:nu}); ok('status verified + masked NIN + checks kept',r.data.kycStatus==='VERIFIED'&&r.data.verification.data.idNumber==='•••••••6789'&&r.data.verification.data.checks?.selfieMatch===true&&!JSON.stringify(r.data.verification).includes('70123456789'),r.data);
+r=await call('/admin/verifications?subject=USER&status=APPROVED',{token:admin}); const v=r.data.verifications.find(x=>x.submittedBy.email===email); ok('admin sees the automatic pass',v?.provider==='Dojah',r);
 r=await call('/auth/me',{token:nu}); ok('now verified',r.data.user.kycStatus==='VERIFIED',r);
+// a name that doesn't match the NIN record goes to a person, and admins hear about it
+const confirmAll=async(t)=>{let x=await call('/account/otp/send',{method:'POST',token:t,body:{channel:'EMAIL'}});await call('/account/otp/verify',{method:'POST',token:t,body:{channel:'EMAIL',code:x.data.testCode}});await call('/account/otp/send',{method:'POST',token:t,body:{channel:'PHONE'}});await call('/account/otp/verify',{method:'POST',token:t,body:{channel:'PHONE',code:termiiCode()}});await call('/account/consents',{method:'POST',token:t,body:{kinds:['TERMS_OF_SERVICE','PRIVACY_POLICY']}});};
+const mm=(await call('/auth/register',{method:'POST',body:{email:'mismatch'+Date.now()+'@example.test',phone:'0806'+String(Date.now()).slice(-7),password:'password123',role:'SEEKER',profile:{firstName:'Sam',lastName:'Smoke'}}})).data.token;
+await confirmAll(mm);
+r=await call('/account/verification',{method:'POST',token:mm,body:{...ID,nin:'70000000000'}}); ok('name mismatch: sent for review',r.status===201&&r.data.status==='PENDING',r);
+r=await call('/admin/verifications?subject=USER',{token:admin}); const mv=r.data.verifications.find(x=>x.data?.nameOnRecord==='SAMANTHA OTHER'); ok('reviewer sees the name on record',mv&&mv.data.checks.nameMatches===false&&mv.data.checks.selfieMatch===true,r.data.verifications?.at(-1));
+r=await call('/notifications',{token:admin}); ok('admins told a check needs review',r.data.notifications.some(n=>n.event==='verification.needs_review'&&n.link==='http://localhost:5174/checks'),r.data.notifications?.slice(0,2));
+r=await call('/admin/verifications/'+mv.id,{method:'PATCH',token:admin,body:{decision:'APPROVE'}}); ok('admin approves the reviewed check',r.status===200,r);
+// organisations: CAC number checked against the register
+const org=(await call('/auth/register',{method:'POST',body:{email:'org'+Date.now()+'@example.test',phone:'0805'+String(Date.now()).slice(-7),password:'password123',userType:'ORG',role:'LANDLORD',profile:{orgName:'Smoke Holdings'}}})).data.token;
+await confirmAll(org);
+const KYB={rcNumber:'RC 1261103',registeredName:'Smoke Holdings Ltd.',representativeName:'Ada Rep',representativeRole:'Director'};
+r=await call('/account/verification',{method:'POST',token:org,body:{...KYB,rcNumber:'RC 999999'}}); ok('unknown CAC number: no record',r.status===400&&r.data.error.code==='NO_RECORD',r);
+r=await call('/account/verification',{method:'POST',token:org,body:KYB}); ok('CAC name matches: verified at once',r.status===201&&r.data.status==='APPROVED',r);
+ok('CAC lookup request',dojah.at(-1).path==='/api/v1/kyc/cac/basic'&&dojah.at(-1).query.rc_number==='1261103'&&dojah.at(-1).query.company_type==='COMPANY',dojah.at(-1));
 // landlord property journey
 const prop={property:{type:'RESIDENTIAL',title:'Smoke flat',state:'Lagos',lga:'Ikeja',area:'GRA',address:'1 Smoke St',bedrooms:2,bathrooms:1,furnishing:'UNFURNISHED',amenities:['Water']},listing:{rentAmount:1500000,rentPeriod:'YEAR',otherCharges:[{label:'Legal',amount:1000}]},terms:{permittedUse:'Residential',pets:'ASK',smoking:'NOT_ALLOWED',paymentFrequency:'YEARLY',additional:['Be nice']}};
 r=await call('/properties',{method:'POST',token:landlord,body:prop}); ok('create property',r.status===201&&r.data.property.listing.status==='DRAFT'&&r.data.property.listing.ref.startsWith('RT-'),r);
@@ -49,13 +86,37 @@ const pid=r.data.property.id, lid=r.data.property.listing.id;
 r=await call('/properties/'+pid,{method:'PATCH',token:landlord,body:{...prop,property:{...prop.property,title:'Smoke flat 2'}}}); ok('update property',r.status===200&&r.data.property.title==='Smoke flat 2',r);
 r=await call('/properties/'+pid+'/terms',{method:'PUT',token:landlord,body:{...prop.terms,pets:'ALLOWED'}}); ok('terms v2',r.status===200&&r.data.property.listing.terms[0].version===2,r);
 r=await call('/properties/'+pid,{token:nu}); ok('property hidden from renter',r.status===403,r);
+r=await call('/properties/'+pid+'/submit',{method:'POST',token:landlord,body:{}}); ok('submit needs a GPS pin',r.status===400&&r.data.error.code==='PIN_REQUIRED',r);
+ok('new property has an RT-XXXX-XXXX code',/^RT-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/.test(r.data?.property?.code ?? (await call('/properties/'+pid,{token:landlord})).data.property.code));
+r=await call('/properties/'+pid+'/location',{method:'PUT',token:landlord,body:{lat:51.5,lng:-0.12,accuracy:10}}); ok('pin outside Nigeria refused',r.status===400,r);
+r=await call('/properties/'+pid+'/location',{method:'PUT',token:landlord,body:{lat:6.5786,lng:3.3519,accuracy:450}}); ok('inaccurate pin refused',r.status===400&&r.data.error.code==='PIN_INACCURATE',r);
+r=await call('/properties/'+pid+'/location',{method:'PUT',token:landlord,body:{lat:6.5786,lng:3.3519,accuracy:14.6}}); ok('pin saved',r.status===200&&r.data.property.lat===6.5786&&r.data.property.pinAccuracyM===15,r);
+r=await call('/properties/'+pid+'/qr',{token:landlord}); ok('no QR code before the listing is live',r.status===409,r);
 r=await call('/properties/'+pid+'/submit',{method:'POST',token:landlord,body:{}}); ok('submit needs evidence',r.status===400,r);
+r=await call('/properties/'+pid+'/submit',{method:'POST',token:landlord,body:{documentType:'CERTIFICATE_OF_OCCUPANCY',reference:'C of O 1'}}); ok('submit needs an uploaded document',r.status===400&&/Upload/.test(r.data.error.message),r);
+const docSign=(publicId,version)=>createHash('sha1').update(`public_id=${publicId}&version=${version}smoke-secret`).digest('hex');
+r=await call('/properties/'+pid+'/documents/upload',{method:'POST',token:landlord}); ok('private upload signature',r.status===200&&r.data.fields.type==='authenticated'&&r.data.fields.folder===`rentrust/private/properties/${pid}`&&r.data.fields.allowed_formats.includes('pdf'),r);
+const docId=`rentrust/private/properties/${pid}/coo`;
+r=await call('/properties/'+pid+'/documents',{method:'POST',token:landlord,body:{publicId:docId,version:1700000000,signature:'0'.repeat(40),format:'pdf'}}); ok('forged document refused',r.status===400,r);
+r=await call('/properties/'+pid+'/documents',{method:'POST',token:landlord,body:{publicId:docId,version:1700000000,signature:docSign(docId,1700000000),format:'pdf',name:'C of O.pdf'}});
+ok('document added with an expiring link',r.status===200&&r.data.property.documents.length===1&&/api\.cloudinary\.com\/v1_1\/smoke\/image\/download\?.*expires_at=/.test(r.data.property.documents[0].url)&&r.data.property.documents[0].url.includes('type=authenticated'),r.data.property?.documents);
 r=await call('/properties/'+pid+'/submit',{method:'POST',token:landlord,body:{documentType:'CERTIFICATE_OF_OCCUPANCY',reference:'C of O 1'}}); ok('submit',r.status===200&&r.data.property.listing.status==='PENDING_REVIEW'&&r.data.property.verification.status==='PENDING',r);
 r=await call('/admin/listings/'+lid,{method:'PATCH',token:admin,body:{action:'APPROVE'}}); ok('approve blocked until docs verified',r.status===409,r);
+r=await call('/properties/'+pid+'/documents/upload',{method:'POST',token:landlord}); ok('documents locked while being checked',r.status===409,r);
 r=await call('/admin/verifications?subject=PROPERTY',{token:admin}); const pv=r.data.verifications.find(x=>x.property?.id===pid);
+ok('reviewer gets the document',pv?.documents.length===1&&pv.documents[0].name==='C of O.pdf'&&pv.documents[0].url.includes('expires_at='),pv);
 r=await call('/admin/verifications/'+pv.id,{method:'PATCH',token:admin,body:{decision:'APPROVE'}}); ok('approve property docs',r.status===200,r);
 r=await call('/admin/listings/'+lid,{method:'PATCH',token:admin,body:{action:'REJECT'}}); ok('reject needs note',r.status===400,r);
 r=await call('/admin/listings/'+lid,{method:'PATCH',token:admin,body:{action:'APPROVE'}}); ok('approve listing',r.status===200,r);
+r=await call('/properties/'+pid+'/location',{method:'PUT',token:landlord,body:{lat:6.5,lng:3.3,accuracy:10}}); ok('pin locked once live',r.status===409,r);
+r=await call('/properties/'+pid+'/qr',{token:landlord}); const pcode=r.data?.code;
+ok('QR code for a live listing',r.status===200&&r.data.url===`http://localhost:5173/p/${pcode}`&&r.data.svg.startsWith('<svg')&&r.data.png.startsWith('data:image/png;base64,'),r.data&&{...r.data,svg:r.data.svg?.slice(0,40),png:r.data.png?.slice(0,40)});
+r=await call('/properties/'+pid+'/qr',{token:renter}); ok('QR code is the lister\'s',r.status===403,r);
+r=await call('/listings/by-code/'+pcode,{token:renter}); ok('code opens the listing',r.status===200&&r.data.listingId===lid,r);
+r=await call('/listings/by-code/'+pcode.toLowerCase().replace(/-/g,' '),{token:renter}); ok('code typed loosely still works',r.status===200&&r.data.listingId===lid,r);
+r=await call('/listings/by-code/RT-0000-0000',{token:renter}); ok('unknown code 404',r.status===404,r);
+r=await call('/listings/by-code/'+pcode); ok('code lookup needs sign-in',r.status===401,r);
+r=await call('/listings/'+lid,{token:renter}); ok('listing shows code and pin',r.data.listing.property.code===pcode&&r.data.listing.property.location.pinned===true&&r.data.listing.property.location.confirmedAt===null,r.data.listing?.property);
 r=await call('/properties/'+pid,{token:landlord}); ok('listing live + published',r.data.property.listing.status==='LIVE'&&r.data.property.listing.publishedAt&&r.data.property.listing.reviewNote===null,r);
 r=await call('/properties/'+pid+'/availability',{method:'POST',token:landlord,body:{action:'RESUME'}}); ok('resume when live 409',r.status===409,r);
 r=await call('/properties/'+pid+'/availability',{method:'POST',token:landlord,body:{action:'PAUSE'}}); ok('pause',r.data.property?.listing.status==='PAUSED',r);
@@ -72,23 +133,101 @@ r=await call('/interests',{method:'POST',token:nu,body:{listingId:lid,consentCha
 r=await call('/listings/'+lid,{token:nu}); const tid=r.data.listing.terms.id;
 r=await call('/listings/'+lid+'/terms/accept',{method:'POST',token:nu,body:{termsId:tid}}); ok('accept terms',r.status===200&&r.data.version===2,r);
 r=await call('/interests',{method:'POST',token:landlord,body:{listingId:lid,consentCharacterReport:true}}); ok('landlord cannot show interest',r.status===403,r);
-r=await call('/interests',{method:'POST',token:nu,body:{listingId:lid,consentCharacterReport:true,message:'Hi'}}); ok('show interest',r.status===201&&r.data.interest.status==='REPORT_REQUESTED',r);
+r=await call('/account/work',{method:'PUT',token:nu,body:{branch:'Ikeja'}}); ok('branch needs an employer',r.status===400,r);
+r=await call('/account/work',{method:'PUT',token:nu,body:{occupation:'accountant',employer:'Smoke Holdings',branch:'Ikeja'}}); ok('save work details',r.status===200&&r.data.work.employer==='Smoke Holdings',r);
+r=await call('/interests',{method:'POST',token:nu,body:{listingId:lid,consentCharacterReport:true,message:'Hi'}}); ok('show interest: introduction sent at once',r.status===201&&r.data.interest.status==='REPORT_READY',r);
 const iid=r.data.interest.id;
 r=await call('/interests',{method:'POST',token:nu,body:{listingId:lid,consentCharacterReport:true}}); ok('duplicate interest 409',r.status===409,r);
 r=await call('/interests/'+iid+'/decision',{method:'PATCH',token:landlord,body:{decision:'APPROVE'}}); ok('decide before report 409',r.status===409,r);
-await new Promise(x=>setTimeout(x,1500));
 r=await call('/interests/'+iid+'/report',{token:renter}); ok('report hidden from other renter',r.status===403,r);
 r=await call('/interests/'+iid+'/report',{token:nu}); ok('report hidden from the renter themself',r.status===403,r);
 r=await call('/interests/'+iid,{token:renter}); ok('interest hidden from other renter',r.status===403,r);
 r=await call('/interests/'+iid+'/report',{token:landlord}); ok('landlord opens report',r.status===200&&r.data.report.payload.name==='Sam Smoke'&&r.data.accessLog.length===1,r);
+const intro=r.data.report?.payload.introduction??'';
+ok('introduction names the renter, their work and the home',intro.startsWith('Sam Smoke (identity verified), who works as an accountant at the Ikeja branch of Smoke Holdings, has shown interest in your ')&&r.data.report.payload.workSelfDeclared===true,intro);
 r=await call('/interests/received',{token:landlord}); ok('received list',r.data.interests.some(x=>x.id===iid&&x.status==='AWAITING_DECISION'),r);
 const [a,w]=await Promise.all([call('/interests/'+iid+'/decision',{method:'PATCH',token:landlord,body:{decision:'REJECT',reason:'internal reason'}}),call('/interests/'+iid+'/withdraw',{method:'POST',token:nu})]);
 ok('race: exactly one wins',[a.status,w.status].sort().join()==='200,409',[a,w]);
 r=await call('/interests/'+iid,{token:nu}); ok('renter view hides reason, has timeline',r.data.view==='seeker'&&!('decisionReason' in r.data.interest)&&r.data.interest.history.length===7&&r.data.interest.history[0].status==='INITIATED',r);
+ok('renter sees their own introduction',r.data.interest.introduction===intro,r.data.interest);
 r=await call('/interests/mine',{token:nu}); ok('my interests',r.data.interests.length===1,r);
-r=await call('/notifications',{token:landlord}); ok('landlord notifications',r.status===200&&r.data.unread>0&&r.data.notifications.some(n=>n.event==='report.ready'&&n.alsoSent.length===2),r);
+r=await call('/notifications',{token:landlord}); ok('landlord notifications',r.status===200&&r.data.unread>0&&r.data.notifications.some(n=>n.event==='interest.new'&&n.body.startsWith('Sam Smoke (identity verified)')&&n.alsoSent.length===1),r);
 const nid=r.data.notifications[0].id;
 r=await call('/notifications/'+nid+'/read',{method:'POST',token:landlord}); r=await call('/notifications/read-all',{method:'POST',token:landlord}); r=await call('/notifications/unread-count',{token:landlord}); ok('mark read',r.data.unread===0,r);
+// inspection officers: a verified person applies, staff approve, and the OFFICER role follows
+{
+const halima=await login('newrenter@rentrust.test');
+const areas=[{state:'Lagos',lga:'Ikeja'},{state:'Lagos',lga:'Yaba'}];
+r=await call('/officers/applications',{method:'POST',token:halima,body:{areas,experience:'x',availability:'y'}}); ok('officer apply needs a verified identity',r.status===403&&r.data.error.code==='KYC_REQUIRED',r);
+r=await call('/officers/applications',{method:'POST',token:nu,body:{areas:[],experience:'Surveyor',availability:'Weekdays'}}); ok('officer apply needs an area',r.status===400,r);
+r=await call('/officers/applications',{method:'POST',token:nu,body:{areas,experience:'Five years as a building surveyor',availability:'Weekdays after 2pm'}}); ok('officer apply',r.status===201&&r.data.application.status==='PENDING',r);
+const appId=r.data.application?.id;
+r=await call('/officers/applications',{method:'POST',token:nu,body:{areas,experience:'again',availability:'again'}}); ok('officer apply twice 409',r.status===409,r);
+r=await call('/officers/applications',{token:nu}); ok('officer queue is staff only',r.status===403,r);
+r=await call('/officers/applications',{token:admin}); ok('staff see the application',r.data.applications.some(a=>a.id===appId&&a.applicant.identityVerified&&a.areas.length===2),r);
+r=await call('/admin/overview',{token:admin}); ok('overview counts officer applications',r.data.officers>=1,r);
+r=await call('/officers/applications/'+appId,{method:'PATCH',token:admin,body:{action:'REJECT'}}); ok('reject needs a note',r.status===400,r);
+r=await call('/officers/applications/'+appId,{method:'PATCH',token:admin,body:{action:'APPROVE'}}); ok('approve officer',r.status===200&&r.data.application.status==='APPROVED',r);
+r=await call('/auth/me',{token:nu}); ok('approved officer has the role',r.data.user.roles.includes('OFFICER'),r);
+r=await call('/officers/applications/mine',{token:nu}); ok('applicant sees approval',r.data.application.status==='APPROVED',r);
+r=await call('/admin/audit',{token:admin}); ok('officer approval audited',r.data.entries.some(e=>e.action==='officer.approved'&&e.entityId===appId),r.data.entries?.slice(0,3));
+}
+// inspections: the approved renter asks, staff assign, the officer visits with GPS and files a report
+{
+const day=864e5, slot=d=>new Date(Date.now()+d*day).toISOString();
+const slots=[slot(2),slot(3),slot(4)];
+r=await call('/listings/'+lid,{token:renter}); await call('/listings/'+lid+'/terms/accept',{method:'POST',token:renter,body:{termsId:r.data.listing.terms.id}});
+r=await call('/interests',{method:'POST',token:renter,body:{listingId:lid,consentCharacterReport:true}}); const rid=r.data.interest?.id; ok('second renter shows interest',r.status===201,r);
+r=await call('/inspections',{method:'POST',token:renter,body:{interestId:rid,slots}}); ok('inspection waits for approval',r.status===409,r);
+await call('/interests/'+rid+'/report',{token:landlord});
+r=await call('/interests/'+rid+'/decision',{method:'PATCH',token:landlord,body:{decision:'APPROVE'}}); ok('landlord approves',r.data.interest?.status==='APPROVED',r);
+r=await call('/inspections',{method:'POST',token:nu,body:{interestId:rid,slots}}); ok('only the renter can request',r.status===403,r);
+r=await call('/inspections',{method:'POST',token:renter,body:{interestId:rid,slots:[slot(2)]}}); ok('inspection needs two or three times',r.status===400,r);
+r=await call('/inspections',{method:'POST',token:renter,body:{interestId:rid,slots:[slot(0.1),slot(2)]}}); ok('inspection times must be ahead',r.status===400,r);
+r=await call('/inspections',{method:'POST',token:renter,body:{interestId:rid,slots}}); ok('request inspection',r.status===201&&r.data.inspection.status==='REQUESTED'&&r.data.inspection.viewer==='renter'&&!('lat' in r.data.inspection.property),r);
+const sid=r.data.inspection?.id;
+r=await call('/inspections',{method:'POST',token:renter,body:{interestId:rid,slots}}); ok('one open inspection per interest',r.status===409,r);
+r=await call('/interests/'+rid,{token:renter}); ok('interest links its inspection',r.data.interest.inspection?.id===sid,r);
+r=await call('/notifications',{token:landlord}); ok('landlord told of the request',r.data.notifications.some(n=>n.event==='inspection.requested'&&n.link==='/app/inspections/'+sid),r);
+r=await call('/notifications',{token:admin}); ok('staff told of the request',r.data.notifications.some(n=>n.event==='inspection.requested'&&n.link==='http://localhost:5174/inspections'),r);
+r=await call('/inspections/'+sid,{token:nu}); ok('officer cannot see it before assignment',r.status===403,r);
+r=await call('/inspections/staff',{token:admin}); ok('staff inspection queue',r.data.inspections.some(i=>i.id===sid&&i.property.lat===6.5786),r);
+r=await call('/admin/overview',{token:admin}); ok('overview counts inspection requests',r.data.inspections>=1,r);
+r=await call('/inspections/'+sid+'/officers',{token:admin}); const me=r.data.officers?.find(o=>o.coversArea); ok('officers covering the LGA come first',r.status===200&&r.data.officers[0]?.coversArea===true,r);
+const officerId=me?.id;
+r=await call('/inspections/'+sid+'/assign',{method:'PATCH',token:admin,body:{officerId,scheduledFor:slot(10)}}); ok('assign needs one of the renter\'s times',r.status===400,r);
+r=await call('/inspections/'+sid+'/assign',{method:'PATCH',token:admin,body:{officerId:(await call('/auth/me',{token:renter})).data.user.id,scheduledFor:slots[1]}}); ok('renter cannot inspect their own',r.status===400,r);
+r=await call('/inspections/'+sid+'/assign',{method:'PATCH',token:admin,body:{officerId,scheduledFor:slots[1]}}); ok('assign officer',r.data.inspection?.status==='ASSIGNED'&&r.data.inspection.officer.name==='Sam Smoke',r);
+r=await call('/officers/applications/'+(await call('/officers/applications?status=APPROVED',{token:admin})).data.applications[0].id,{method:'PATCH',token:admin,body:{action:'REVOKE',note:'test'}}); ok('cannot revoke an officer with open work',r.status===409,r);
+r=await call('/inspections/'+sid+'/decline',{method:'POST',token:nu,body:{reason:'Away that week'}}); ok('officer declines: back to staff',r.status===200,r);
+r=await call('/inspections/'+sid,{token:admin}); ok('declined inspection is unassigned',r.data.inspection.status==='REQUESTED'&&r.data.inspection.officer===null,r);
+await call('/inspections/'+sid+'/assign',{method:'PATCH',token:admin,body:{officerId,scheduledFor:slots[0]}});
+r=await call('/inspections/'+sid+'/confirm',{method:'POST',token:landlord}); ok('only officers confirm',r.status===403,r);
+r=await call('/inspections/'+sid+'/check-in',{method:'POST',token:nu,body:{lat:6.579,lng:3.3519,accuracy:10}}); ok('check-in waits for confirmation',r.status===409,r);
+r=await call('/inspections/'+sid+'/confirm',{method:'POST',token:nu}); ok('officer confirms',r.data.inspection?.status==='CONFIRMED'&&r.data.inspection.lister.phone&&r.data.inspection.property.lat===6.5786,r);
+r=await call('/inspections/'+sid,{token:renter}); ok('renter sees no pin or landlord phone',!('lat' in r.data.inspection.property)&&!('phone' in r.data.inspection.lister),r);
+r=await call('/inspections/'+sid+'/check-in',{method:'POST',token:nu,body:{lat:6.579,lng:3.3519,accuracy:300}}); ok('inaccurate check-in refused',r.status===400&&r.data.error.code==='PIN_INACCURATE',r);
+r=await call('/inspections/'+sid+'/check-in',{method:'POST',token:nu,body:{lat:6.579,lng:3.3519,accuracy:12}}); ok('check-in near the pin confirms the location',r.data.inspection?.status==='IN_PROGRESS'&&r.data.inspection.checkIn.distanceM===44&&r.data.inspection.checkIn.matched===true,r);
+r=await call('/listings/'+lid,{token:renter}); ok('listing shows location confirmed',Boolean(r.data.listing.property.location.confirmedAt),r.data.listing?.property?.location);
+const good={matchesListing:'OK',matchesPhotos:'OK',water:'OK',power:'ISSUE',structure:'OK',access:'NA'};
+r=await call('/inspections/'+sid+'/complete',{method:'POST',token:nu,body:{checklist:good,outcome:'MINOR_ISSUES',notes:'Two sockets loose'}}); ok('report needs a photo',r.status===400,r);
+r=await call('/inspections/'+sid+'/photos/upload',{method:'POST',token:nu}); ok('inspection photo signature is private',r.data.fields?.type==='authenticated'&&r.data.fields.folder===`rentrust/private/inspections/${sid}`,r);
+const photoId=`rentrust/private/inspections/${sid}/kitchen`;
+r=await call('/inspections/'+sid+'/photos',{method:'POST',token:nu,body:{publicId:photoId,version:1700000001,signature:docSign(photoId,1700000001),format:'jpg',name:'Kitchen'}}); ok('inspection photo added',r.data.inspection?.photos.length===1,r);
+r=await call('/inspections/'+sid+'/complete',{method:'POST',token:nu,body:{checklist:{...good,water:undefined},outcome:'MINOR_ISSUES',notes:'x'}}); ok('every checklist item is needed',r.status===400,r);
+r=await call('/inspections/'+sid+'/complete',{method:'POST',token:nu,body:{checklist:good,outcome:'MINOR_ISSUES'}}); ok('issues need notes',r.status===400,r);
+r=await call('/inspections/'+sid+'/complete',{method:'POST',token:nu,body:{checklist:good,outcome:'MINOR_ISSUES',notes:'Two sockets in the kitchen are loose.'}}); ok('report filed',r.data.inspection?.status==='COMPLETED',r);
+r=await call('/inspections/'+sid,{token:renter}); const rep=r.data.inspection; ok('renter reads the report',rep.outcome==='MINOR_ISSUES'&&rep.checklist.find(c=>c.key==='power').result==='ISSUE'&&rep.photos.length===1&&rep.notes.includes('sockets')&&rep.history.map(h=>h.status).join()==='REQUESTED,ASSIGNED,REQUESTED,ASSIGNED,CONFIRMED,IN_PROGRESS,COMPLETED',rep);
+r=await call('/inspections',{token:landlord}); ok('landlord lists it with the report',r.data.inspections.some(i=>i.id===sid&&i.viewer==='lister'&&i.photos.length===1),r);
+r=await call('/notifications',{token:renter}); ok('renter told the report is in',r.data.notifications.some(n=>n.event==='inspection.completed'),r);
+r=await call('/inspections',{method:'POST',token:renter,body:{interestId:rid,slots}}); const second=r.data.inspection?.id; ok('a second inspection after the first is done',r.status===201,r);
+r=await call('/inspections/'+second+'/cancel',{method:'POST',token:landlord}); ok('landlord cannot cancel',r.status===403,r);
+r=await call('/inspections/'+second+'/cancel',{method:'POST',token:renter}); ok('renter cancels',r.data.inspection?.status==='CANCELLED',r);
+r=await call('/interests/'+rid+'/withdraw',{method:'POST',token:renter}); ok('renter withdraws after approval',r.data.interest?.status==='WITHDRAWN',r);
+r=await call('/officers/applications/'+(await call('/officers/applications?status=APPROVED',{token:admin})).data.applications[0].id,{method:'PATCH',token:admin,body:{action:'REVOKE',note:'Test over'}}); ok('revoke officer',r.data.application?.status==='REVOKED',r);
+r=await call('/auth/me',{token:nu}); ok('revoked officer loses the role',!r.data.user.roles.includes('OFFICER'),r);
+r=await call('/inspections/'+sid+'/confirm',{method:'POST',token:nu}); ok('revoked officer locked out',r.status===403,r);
+}
 r=await call('/admin/overview',{token:admin}); ok('admin overview',r.status===200&&r.data.live>=1,r);
 r=await call('/admin/interests',{token:admin}); ok('admin interests',r.data.interests.some(x=>x.id===iid),r);
 r=await call('/admin/audit',{token:admin}); ok('admin audit with request ids',r.data.entries.length>10&&r.data.entries.every(e=>e.requestId&&typeof e.seq==='string'),r.data.entries?.[0]);
@@ -166,7 +305,23 @@ g=await grant(ge); ok('admin grant',g.ok&&/is now an admin/.test(g.out),g);
 r=await call('/admin/overview',{token:gu}); ok('granted account reaches admin',r.status===200,r);
 g=await grant(ge); ok('admin grant twice is harmless',g.ok&&/already an admin/.test(g.out),g);
 r=await call('/admin/audit?entityType=User',{token:admin}); ok('admin grant is audited',r.data.entries.some(e=>e.action==='user.admin_granted'),r.data.entries?.slice(0,3));
-fakeTermii.close();
+fakeTermii.close(); fakeDojah.close();
+// A second server with no phone route and no Dojah, the way staging starts out: phone codes are
+// "coming soon" and skipped, and (in test mode) identity checks go to admin review alone.
+{
+  const port=5096, B2=`http://localhost:${port}/api/v1`;
+  const env={...process.env,PORT:String(port),TERMII_API_KEY:'',TERMII_SENDER_ID:'',TERMII_WHATSAPP_DEVICE_ID:'',DOJAH_APP_ID:'',DOJAH_SECRET_KEY:''};
+  const second=spawn('npx',['tsx','index.ts'],{env,stdio:'ignore'});
+  for(let i=0;i<60;i++){ if(await fetch(B2+'/health').then(x=>x.ok,()=>false)) break; await new Promise(x=>setTimeout(x,300)); }
+  const call2=(path,o={})=>call(path,o,B2);
+  const t=(await call2('/auth/register',{method:'POST',body:{email:'nophone'+Date.now()+'@example.test',phone:'0804'+String(Date.now()).slice(-7),password:'password123',role:'SEEKER',profile:{firstName:'Nia',lastName:'Nophone'}}})).data.token;
+  r=await call2('/account/status',{token:t}); ok('no phone route: phone codes coming soon',r.data.phoneCodes==='coming_soon'&&r.data.identityChecks==='manual',r.data);
+  r=await call2('/account/otp/send',{method:'POST',token:t,body:{channel:'PHONE'}}); ok('phone code refused as coming soon',r.status===409&&r.data.error.code==='PHONE_CODES_COMING_SOON',r);
+  r=await call2('/account/otp/send',{method:'POST',token:t,body:{channel:'EMAIL'}}); await call2('/account/otp/verify',{method:'POST',token:t,body:{channel:'EMAIL',code:r.data.testCode}});
+  await call2('/account/consents',{method:'POST',token:t,body:{kinds:['TERMS_OF_SERVICE','PRIVACY_POLICY']}});
+  r=await call2('/account/verification',{method:'POST',token:t,body:{nin:'70123456789',dateOfBirth:'1990-05-01',selfie:SELFIE}}); ok('identity check without a confirmed phone, to admin review',r.status===201&&r.data.status==='PENDING',r);
+  second.kill();
+}
 // the server log (smoke.sh saves it to SERVER_LOG)
 if(process.env.SERVER_LOG){
   const logText=readFileSync(process.env.SERVER_LOG,'utf8');
@@ -174,7 +329,7 @@ if(process.env.SERVER_LOG){
   ok('log: each request with id, time and user',/INFO  GET \/api\/v1\/listings 200 \[[0-9a-f]{8}\] ms=\d+ userId=[0-9a-f-]{36}/.test(logText));
   ok('log: refused requests are warnings',/WARN  POST \/api\/v1\/auth\/login 401/.test(logText));
   ok('log: health checks are skipped',!logText.includes('/api/v1/health'));
-  ok('log: character reports are traced',logText.includes('character report ready'));
+  ok('log: introductions are traced',logText.includes('introduction sent'));
   ok('log: Termii sends and refusals are logged',/INFO  phone code sent.*via=WHATSAPP.*to=234803\*+67/.test(logText)&&/ERROR phone code not sent.*Insufficient balance/.test(logText));
   ok('log: no unexpected errors',!/ERROR (?!phone code not sent|POST \/api\/v1\/account\/otp\/send 502)/.test(logText),logText.split('\n').filter(l=>l.includes('ERROR')).slice(0,5));
 }

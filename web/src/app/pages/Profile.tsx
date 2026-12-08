@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from "react";
 import button from "../../components/Button.module.css";
 import TitleBlock from "../../components/TitleBlock";
-import { api, type AuthResponse } from "../api";
+import { api, type AuthResponse, type WorkDetails } from "../api";
 import { useAuth } from "../auth";
 import { Field, clearErrorOnInput, formStyles } from "../Form";
-import { Page } from "../ui";
+import { Page, uiStyles } from "../ui";
+import { useAction } from "../useApi";
 import { displayName, formatDate, roleLabels } from "../user";
 import styles from "./Profile.module.css";
 
@@ -87,6 +88,45 @@ function ChangePassword() {
   );
 }
 
+type WorkErrors = Partial<Record<keyof WorkDetails, string>>;
+
+// Where the renter works. It goes into the one-sentence introduction a landlord receives when the
+// renter shows interest, e.g. "…who works as an accountant at the Ikeja branch of Ovaltine…".
+function WorkForm({ work }: { work: WorkDetails }) {
+  const { refresh } = useAuth();
+  const save = useAction();
+  const [errors, setErrors] = useState<WorkErrors>({});
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const body = {
+      occupation: String(data.get("occupation") ?? "").trim(),
+      employer: String(data.get("employer") ?? "").trim(),
+      branch: String(data.get("branch") ?? "").trim(),
+    };
+    if (body.branch && !body.employer) return setErrors({ employer: "Add the employer the branch belongs to." });
+    setErrors({});
+    if (await save.run("/account/work", "PUT", body)) await refresh();
+  }
+
+  return (
+    <form className={formStyles.form} onSubmit={handleSubmit} onInput={clearErrorOnInput(setErrors)} noValidate>
+      <p className={uiStyles.small}>
+        Landlords receive one sentence about you when you show interest, such as “Ada Obi, who works as an accountant at the Ikeja branch of
+        Ovaltine, has shown interest in your 2-bedroom home in Yaba.” All optional; leave a field empty to remove it.
+      </p>
+      {save.error && <p className={formStyles.alert} role="alert">{save.error}</p>}
+      <Field label="Occupation" name="occupation" defaultValue={work.occupation} maxLength={80} autoComplete="organization-title" error={errors.occupation} />
+      <Field label="Employer" name="employer" defaultValue={work.employer} maxLength={80} autoComplete="organization" error={errors.employer} />
+      <Field label="Branch or office" name="branch" defaultValue={work.branch} maxLength={80} hint="For example Ikeja, or Head office." error={errors.branch} />
+      <button type="submit" className={`${button.button} ${formStyles.submit}`} disabled={save.pending}>
+        {save.pending ? "Saving…" : "Save work details"}
+      </button>
+    </form>
+  );
+}
+
 export default function Profile() {
   const user = useAuth().user!;
   const isOrg = user.userType === "ORG";
@@ -113,9 +153,16 @@ export default function Profile() {
             ))}
           </dl>
         </TitleBlock>
-        <TitleBlock title="Change password" meta="Security">
-          <ChangePassword />
-        </TitleBlock>
+        <div className={styles.column}>
+          {!isOrg && (
+            <TitleBlock title="Where you work" meta="Self-declared">
+              <WorkForm work={user.profile.work ?? {}} />
+            </TitleBlock>
+          )}
+          <TitleBlock title="Change password" meta="Security">
+            <ChangePassword />
+          </TitleBlock>
+        </div>
       </div>
     </Page>
   );

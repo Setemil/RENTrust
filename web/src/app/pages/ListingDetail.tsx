@@ -8,7 +8,7 @@ import { furnishingLabel, interestStatusLabel, money, periodLabel, rent, shortDa
 import { Gallery } from "../Photos";
 import PlotMark from "../PlotMark";
 import type { ListingDetail as Detail, SeekerInterest, TermsContent } from "../types";
-import { ErrorNote, Loading, Page, Schedule, Section, Status, TestNote, uiStyles } from "../ui";
+import { ErrorNote, Loading, Page, Schedule, Section, Status, uiStyles } from "../ui";
 import { useAction, useApi } from "../useApi";
 import styles from "./ListingDetail.module.css";
 
@@ -95,7 +95,7 @@ function InterestGate({ listing, onChange }: { listing: Detail; onChange: () => 
         <div className={uiStyles.stack}>
           <Status state={approved ? "verified" : "pending"}>{interestStatusLabel[listing.interest.status]}</Status>
           <p className={uiStyles.small}>
-            You accepted version {listing.interest.termsVersion} of the landlord's terms. {approved ? "The landlord approved your interest." : "The landlord decides after reviewing your character report."}
+            You accepted version {listing.interest.termsVersion} of the landlord's terms. {approved ? "The landlord approved your interest." : "The landlord decides after reading your introduction."}
           </p>
           <Link to={`/app/interests/${listing.interest.id}`} className={`${button.button} ${button.small}`}>
             See progress
@@ -113,7 +113,7 @@ function InterestGate({ listing, onChange }: { listing: Detail; onChange: () => 
 
   async function handleShow(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!consent) return setErrors({ consent: "The landlord needs the report to assess your interest." });
+    if (!consent) return setErrors({ consent: "The landlord needs your introduction to assess your interest." });
     setErrors({});
     const message = String(new FormData(event.currentTarget).get("message") ?? "").trim();
     const result = await show.run<{ interest: SeekerInterest }>("/interests", "POST", {
@@ -163,10 +163,9 @@ function InterestGate({ listing, onChange }: { listing: Detail; onChange: () => 
             {show.error && <p className={formStyles.alert} role="alert">{show.error}</p>}
             <TextAreaField label="Message to the landlord (optional)" name="message" rows={3} maxLength={1000} placeholder="When you'd like to move in, who will live there…" />
             <CheckField checked={consent} onChange={(e) => { setConsent(e.target.checked); setErrors({}); }} error={errors.consent}>
-              I agree to RENTrust requesting a character report about me for this landlord. They see only what they need to decide, and every
-              time they open it is logged.
+              I agree to RENTrust introducing me to this landlord: my name, whether my identity is verified, and the work details on my{" "}
+              <Link to="/app/profile">profile</Link>. Every time they open it is logged.
             </CheckField>
-            <TestNote>The report comes from a simulated provider using only your RENTrust account details.</TestNote>
             <button type="submit" className={`${button.button} ${formStyles.submit}`} disabled={show.pending}>
               {show.pending ? "Sending…" : "Show interest"}
             </button>
@@ -216,6 +215,18 @@ export default function ListingDetail() {
               <div>
                 <dt>Listing</dt>
                 <dd>{l.ref}</dd>
+              </div>
+              <div>
+                <dt>Property code</dt>
+                <dd>{p.code}</dd>
+              </div>
+              <div>
+                <dt>Location</dt>
+                <dd>
+                  <Status state={p.location.confirmedAt ? "verified" : p.location.pinned ? "pending" : "open"} size="sm">
+                    {p.location.confirmedAt ? `Confirmed on site ${shortDate(p.location.confirmedAt)}` : p.location.pinned ? "Pinned by the lister at the property" : "Not pinned yet"}
+                  </Status>
+                </dd>
               </div>
               <div>
                 <dt>Property documents</dt>

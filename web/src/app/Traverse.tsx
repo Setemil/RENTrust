@@ -22,6 +22,7 @@ function stationsFor(status: InterestStatus, history: HistoryEntry[], viewer: "s
   const at = (s: InterestStatus) => history.find((h) => h.status === s)?.at;
   const withdrawn = status === "WITHDRAWN";
   const decided = status === "APPROVED" || status === "REJECTED";
+  const wasApproved = history.some((h) => h.status === "APPROVED");
   const landlord = viewer === "seeker" ? "The landlord" : "You";
 
   return [
@@ -41,11 +42,15 @@ function stationsFor(status: InterestStatus, history: HistoryEntry[], viewer: "s
     },
     {
       title: status === "APPROVED" ? "Approved" : status === "REJECTED" ? "Not approved" : withdrawn ? "Withdrawn" : "Decision",
-      note: status === "APPROVED" ? "Inspection scheduling opens next." : status === "REJECTED" ? "This interest is closed." : withdrawn ? "No decision was needed." : "Approve or reject.",
+      note: status === "APPROVED" ? "The renter can ask for an inspection." : status === "REJECTED" ? "This interest is closed." : withdrawn ? (wasApproved ? "Withdrawn after approval." : "No decision was needed.") : "Approve or reject.",
       state: status === "APPROVED" ? "done" : status === "REJECTED" ? "rejected" : withdrawn ? "muted" : "todo",
       at: at(status) && r === 6 ? at(status) : undefined,
     },
-    { title: "Inspection", note: "Arrives in a later release.", state: "muted" },
+    {
+      title: "Inspection",
+      note: status === "APPROVED" ? (viewer === "seeker" ? "Ask RENTrust to inspect before you commit." : "The renter can ask for one.") : "After approval.",
+      state: status === "APPROVED" ? "current" : decided || withdrawn ? "muted" : "todo",
+    },
   ];
 }
 

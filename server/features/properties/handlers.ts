@@ -2,15 +2,18 @@ import type { Request, Response } from "express";
 import { audit } from "../../shared/audit";
 import { hasRole } from "../../shared/auth";
 import { prisma } from "../../shared/db";
+import { readPosition } from "../../shared/gps";
 import { destroyPhoto, isGenuineUpload, uploadSignature } from "../../shared/cloudinary";
 import { photosConnected } from "../../shared/env";
 import { HttpError, badRequest, conflict, forbidden, notFound } from "../../shared/errors";
 import { listingRef } from "../../shared/format";
 import { idParam, int, oneOf, str } from "../../shared/input";
-import { notify } from "../../shared/notify";
+import { notifyAdmins } from "../../shared/notify";
+import { privateFiles, privateUpload, removePrivateFile, savePrivateFile } from "../../shared/privateFiles";
 import { toast, type Toast } from "../../shared/toast";
-import { adminIds } from "../auth/users";
-import { parseListing, parseProperty, parseTerms, photoOrder, setListingStatus, toPhotos } from "./listing";
+import QRCode from "qrcode";
+import { env } from "../../shared/env";
+import { newPropertyCode, parseListing, parseProperty, parseTerms, photoOrder, setListingStatus, toPhotos } from "./listing";
 
 // A landlord's or agent's own properties: create, edit, set terms, submit for review,
 // pause and resume. Every property has exactly one listing.
@@ -28,7 +31,9 @@ const AVAILABILITY = {
   MARK_OCCUPIED: { from: ["LIVE", "PAUSED"], to: "OCCUPIED" },
 } as const;
 
+
 const MAX_PHOTOS = 12;
+const MAX_DOCUMENTS = 6;
 const photoFolder = (listingId: string) => `rentrust/listings/${listingId}`;
 
 const propertyInclude = {
@@ -66,6 +71,7 @@ async function view(property: Loaded) {
     listing: { ...listing, ref: listingRef(listing.ref), interestCounts, photos: toPhotos(photos) },
     photosEnabled: photosConnected,
     verification,
+    documents: await privateFiles("PROPERTY_EVIDENCE", property.id),
   };
 }
 
@@ -98,6 +104,7 @@ export async function create(req: Request, res: Response) {
     const p = await tx.property.create({
       data: {
         ...property,
+        code: newPropertyCode(),
         listerId: user.id,
         listedAs: hasRole(user, "AGENT") ? "AGENT" : "OWNER",
         listing: { create: { ...listing, terms: { create: { version: 1, content: terms } } } },
@@ -149,6 +156,19 @@ export async function updateTerms(req: Request, res: Response) {
   await sendProperty(req, res);
 }
 
+// The ownership or mandate evidence: the document type, its reference, and at least one uploaded
+// copy, so the reviewer has the document itself in front of them.
+async function evidenceFrom(body: any, propertyId: string, kind: "OWNERSHIP" | "MANDATE") {
+  const documents = await prisma.privateFile.count({ where: { purpose: "PROPERTY_EVIDENCE", subjectId: propertyId } });
+  if (!documents) throw badRequest("Upload a copy of the document first (a photo or a PDF)");
+  return {
+    documentType: oneOf(body.documentType, "Document type", EVIDENCE_TYPES[kind]),
+    reference: str(body.reference, "Document reference", { max: 120 }),
+    notes: str(body.notes, "Notes", { max: 500, optional: true }),
+    documentCount: documents,
+  };
+}
+
 // Sends a draft listing to RENTrust for review. The first time, the property's ownership or
 // mandate documents go with it.
 export async function submit(req: Request, res: Response) {
@@ -157,17 +177,11 @@ export async function submit(req: Request, res: Response) {
   const listing = property.listing!;
   if (listing.status !== "DRAFT") throw conflict("This listing has already been submitted");
   if (user.kycStatus !== "VERIFIED") throw badRequest("Your own identity check must be verified before you list");
+  if (property.lat === null) throw badRequest("Pin the property's location first: stand at the property and use your phone's GPS.", "PIN_REQUIRED");
 
   const kind = property.listedAs === "AGENT" ? "MANDATE" : "OWNERSHIP";
   const alreadyChecked = property.verificationStatus === "VERIFIED" || property.verificationStatus === "PENDING";
-  const evidence = alreadyChecked
-    ? null
-    : {
-        documentType: oneOf(req.body?.documentType, "Document type", EVIDENCE_TYPES[kind]),
-        reference: str(req.body?.reference, "Document reference", { max: 120 }),
-        notes: str(req.body?.notes, "Notes", { max: 500, optional: true }),
-      };
-  const admins = await adminIds();
+  const evidence = alreadyChecked ? null : await evidenceFrom(req.body ?? {}, property.id, kind);
 
   await prisma.$transaction(async (tx) => {
     if (evidence) {
@@ -178,17 +192,14 @@ export async function submit(req: Request, res: Response) {
       await audit(tx, { actorId: user.id, action: "verification.submitted", entityType: "Verification", entityId: v.id, after: { kind } });
     }
     await setListingStatus(tx, { listing, to: "PENDING_REVIEW", action: "submitted", actorId: user.id, data: { reviewNote: null } });
-    for (const adminId of admins) {
-      await notify(tx, {
-        userId: adminId,
-        event: "listing.submitted",
-        title: `${listingRef(listing.ref)} is waiting for review`,
-        body: `${property.title}, ${property.area}. ${evidence ? "Property documents need checking too." : ""}`.trim(),
-        link: "/app/admin/listings",
-        relatedType: "Listing",
-        relatedId: listing.id,
-      });
-    }
+    await notifyAdmins(tx, {
+      event: "listing.submitted",
+      title: `${listingRef(listing.ref)} is waiting for review`,
+      body: `${property.title}, ${property.area}. ${evidence ? "Property documents need checking too." : ""}`.trim(),
+      path: evidence ? "/checks" : "/listings",
+      relatedType: "Listing",
+      relatedId: listing.id,
+    });
   });
   await sendProperty(req, res, toast.success(`${listingRef(listing.ref)} sent to RENTrust for review`));
 }
@@ -281,3 +292,76 @@ export async function removePhoto(req: Request, res: Response) {
   await sendProperty(req, res, toast.info("Photo removed"));
 }
 
+
+// ---------- Location and code ----------
+
+function pinFrom(body: any) {
+  const { lat, lng, accuracyM } = readPosition(body);
+  return { lat, lng, pinAccuracyM: accuracyM, pinnedAt: new Date() };
+}
+
+// The lister pins the property with their phone's GPS while standing at it. Like other details,
+// the pin changes only while the listing is a draft; an officer's check-in later confirms it.
+export async function setLocation(req: Request, res: Response) {
+  const property = await loadOwn(req);
+  if (property.listing!.status !== "DRAFT") throw conflict("The location can change only while the listing is a draft.");
+  const pin = pinFrom(req.body);
+  await prisma.$transaction(async (tx) => {
+    await tx.property.update({ where: { id: property.id }, data: { ...pin, locationVerifiedAt: null } });
+    await audit(tx, {
+      actorId: req.user!.id,
+      action: "property.pinned",
+      entityType: "Property",
+      entityId: property.id,
+      before: property.lat === null ? undefined : { lat: property.lat, lng: property.lng },
+      after: { lat: pin.lat, lng: pin.lng, accuracyM: pin.pinAccuracyM },
+    });
+  });
+  await sendProperty(req, res, toast.success("Location pinned"));
+}
+
+// The property's QR code, for a sign or sticker at the property. Scanning it opens the listing in
+// RENTrust (after sign-in). Only for live listings: a draft has nothing to open yet.
+export async function qrCode(req: Request, res: Response) {
+  const property = await loadOwn(req);
+  if (property.listing!.status !== "LIVE") throw conflict("The QR code is ready once the listing is live.");
+  const url = `${env.clientUrl}/p/${property.code}`;
+  const colors = { dark: "#0e3b61", light: "#ffffff" };
+  res.json({
+    code: property.code,
+    url,
+    svg: await QRCode.toString(url, { type: "svg", margin: 2, errorCorrectionLevel: "M", color: colors }),
+    png: await QRCode.toDataURL(url, { margin: 2, width: 1024, errorCorrectionLevel: "M", color: colors }),
+  });
+}
+
+// ---------- Ownership and mandate documents ----------
+// Private files: only the lister and RENTrust staff see them. They can change until RENTrust
+// starts checking them, and again if the check is sent back.
+
+async function loadForDocuments(req: Request) {
+  const property = await loadOwn(req);
+  if (property.verificationStatus === "PENDING" || property.verificationStatus === "VERIFIED") {
+    throw conflict("These documents are being checked or already verified, so they can't change now.");
+  }
+  return property;
+}
+
+export async function documentUpload(req: Request, res: Response) {
+  const property = await loadForDocuments(req);
+  res.json(privateUpload("PROPERTY_EVIDENCE", property.id));
+}
+
+export async function addDocument(req: Request, res: Response) {
+  const property = await loadForDocuments(req);
+  const count = await prisma.privateFile.count({ where: { purpose: "PROPERTY_EVIDENCE", subjectId: property.id } });
+  if (count >= MAX_DOCUMENTS) throw conflict(`Add up to ${MAX_DOCUMENTS} documents.`);
+  await prisma.$transaction((tx) => savePrivateFile(tx, { purpose: "PROPERTY_EVIDENCE", subjectId: property.id, uploadedById: req.user!.id, body: req.body }));
+  await sendProperty(req, res, toast.success("Document added"));
+}
+
+export async function removeDocument(req: Request, res: Response) {
+  const property = await loadForDocuments(req);
+  await removePrivateFile({ purpose: "PROPERTY_EVIDENCE", subjectId: property.id, fileId: idParam(req, "fileId"), actorId: req.user!.id });
+  await sendProperty(req, res, toast.info("Document removed"));
+}

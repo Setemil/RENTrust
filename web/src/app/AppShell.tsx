@@ -4,6 +4,7 @@ import button from "../components/Button.module.css";
 import Logo from "../components/Logo";
 import { api } from "./api";
 import { useAuth } from "./auth";
+import { IS_TEST_SITE } from "./sites";
 import { displayName, roleLabels } from "./user";
 import styles from "./AppShell.module.css";
 
@@ -19,12 +20,12 @@ type NavItem = { to: string; label: string; end?: boolean };
 
 function navFor(roles: string[]): NavItem[] {
   const items: NavItem[] = [{ to: "/app", label: "Home", end: true }];
-  if (roles.includes("ADMIN")) items.push({ to: "/app/admin", label: "Admin" });
   items.push({ to: "/app/listings", label: "Marketplace" });
   if (roles.includes("SEEKER")) items.push({ to: "/app/interests", label: "My interests" });
   if (roles.includes("LANDLORD") || roles.includes("AGENT")) {
     items.push({ to: "/app/properties", label: "My properties" }, { to: "/app/enquiries", label: "Enquiries" });
   }
+  items.push({ to: "/app/inspections", label: "Inspections" });
   return items;
 }
 
@@ -108,9 +109,11 @@ export function AppLayout() {
           <NavLink to="/app/profile">Profile</NavLink>
         </nav>
       </header>
-      <p className={styles.testStrip}>
-        <strong>Test build.</strong> Identity checks and character reports are simulated. Nothing here is a real listing.
-      </p>
+      {IS_TEST_SITE && (
+        <p className={styles.testStrip}>
+          <strong>Test site.</strong> Listings and accounts here are for trying RENTrust out, not real lettings. Phone number checks are coming soon.
+        </p>
+      )}
       <main id="main">
         <Outlet />
       </main>

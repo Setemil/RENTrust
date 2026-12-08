@@ -49,6 +49,19 @@ async function loadLive(id: string) {
   return listing;
 }
 
+// A property's code, from its QR sign or typed in, leads to its listing. Codes are read in
+// Crockford's base32, so O reads as 0 and I or L as 1, and dashes and spaces don't matter.
+export async function byCode(req: Request, res: Response) {
+  const raw = String(req.params.code ?? "").toUpperCase().replace(/[\s-]/g, "").replace(/O/g, "0").replace(/[IL]/g, "1");
+  const match = raw.match(/^RT([0-9A-Z]{4})([0-9A-Z]{4})$/);
+  if (!match) throw notFound("That isn't a RENTrust property code");
+  const property = await prisma.property.findUnique({ where: { code: `RT-${match[1]}-${match[2]}` }, include: { listing: true } });
+  const listing = property?.listing;
+  const visible = listing && !property.deletedAt && !listing.deletedAt && (listing.status === "LIVE" || property.listerId === req.user!.id);
+  if (!visible) throw notFound("This property isn't listed on RENTrust right now");
+  res.json({ listingId: listing.id, code: property.code });
+}
+
 export async function detail(req: Request, res: Response) {
   const user = req.user!;
   const id = idParam(req);

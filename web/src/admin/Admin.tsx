@@ -1,50 +1,34 @@
 import { useState, type FormEvent, type ReactNode } from "react";
-import { Link, Outlet, useSearchParams } from "react-router";
-import button from "../../components/Button.module.css";
-import { Field, SelectField, TextAreaField, formStyles } from "../Form";
-import { dateTime, interestStatusLabel, listingStatusLabel, money, rent, shortDate, termsRows, typeLabel } from "../format";
-import type { ListingStatus, RentPeriod, TermsContent, Photo } from "../types";
-import { Empty, ErrorNote, Loading, Page, Schedule, Status, Tabs, uiStyles } from "../ui";
-import { Gallery } from "../Photos";
-import { useAction, useApi } from "../useApi";
-import { interestBeacon } from "./Interests";
-import { listingBeacon } from "./Properties";
+import { useSearchParams } from "react-router";
+import button from "../components/Button.module.css";
+import { Field, SelectField, TextAreaField, formStyles } from "../app/Form";
+import { dateTime, interestStatusLabel, listingStatusLabel, money, rent, shortDate, termsRows, typeLabel } from "../app/format";
+import type { ListingStatus, RentPeriod, TermsContent, Photo, PrivateFile } from "../app/types";
+import { Empty, ErrorNote, Loading, Page, Schedule, Status, uiStyles } from "../app/ui";
+import { Gallery } from "../app/Photos";
+import { PrivateFiles } from "../app/PrivateFiles";
+import { useAction, useApi } from "../app/useApi";
+import { interestBeacon } from "../app/pages/Interests";
+import { listingBeacon } from "../app/pages/Properties";
 import styles from "./Admin.module.css";
-import table from "./Table.module.css";
+import table from "../app/pages/Table.module.css";
 
-type Overview = { peopleChecks: number; propertyChecks: number; listings: number; awaiting: number; users: number; live: number };
-
-export function AdminLayout() {
-  const { data } = useApi<Overview>("/admin/overview");
-  return (
-    <Page title="Admin" intro="Review identity and property checks, moderate listings, and see what every account has done.">
-      <Tabs
-        label="Admin sections"
-        items={[
-          { to: "/app/admin", label: "People checks", count: data?.peopleChecks },
-          { to: "/app/admin/properties", label: "Property documents", count: data?.propertyChecks },
-          { to: "/app/admin/listings", label: "Listings", count: data?.listings },
-          { to: "/app/admin/interests", label: "Interests" },
-          { to: "/app/admin/users", label: "Users" },
-          { to: "/app/admin/audit", label: "Audit log" },
-        ]}
-      />
-      <Outlet />
-    </Page>
-  );
-}
+// The staff site's queues. Each page is one queue or record; StaffShell.tsx draws the frame.
 
 // Approve straight away, or open a note field to reject / send back. Notes go to the person.
-function DecisionBar({
+export function DecisionBar({
   approveLabel,
   rejectLabel,
   onDecide,
   approveBlocked,
+  approveHidden,
 }: {
   approveLabel: string;
   rejectLabel: string;
   onDecide: (decision: "APPROVE" | "REJECT", note?: string) => Promise<boolean>;
   approveBlocked?: string;
+  // For a single "needs a note" action, such as revoking or cancelling.
+  approveHidden?: boolean;
 }) {
   const [rejecting, setRejecting] = useState(false);
   const [pending, setPending] = useState(false);
@@ -80,9 +64,11 @@ function DecisionBar({
   }
   return (
     <div className={styles.decide}>
-      <button type="button" className={`${button.button} ${button.small}`} disabled={pending || Boolean(approveBlocked)} onClick={() => go("APPROVE")}>
-        {approveLabel}
-      </button>
+      {!approveHidden && (
+        <button type="button" className={`${button.button} ${button.small}`} disabled={pending || Boolean(approveBlocked)} onClick={() => go("APPROVE")}>
+          {approveLabel}
+        </button>
+      )}
       <button type="button" className={`${button.button} ${button.outline} ${button.small}`} disabled={pending} onClick={() => setRejecting(true)}>
         {rejectLabel}…
       </button>
@@ -96,7 +82,7 @@ type VerificationRow = {
   subjectType: "USER" | "PROPERTY";
   kind: "IDENTITY" | "BUSINESS" | "OWNERSHIP" | "MANDATE";
   status: "PENDING" | "APPROVED" | "REJECTED";
-  data: Record<string, string>;
+  data: Record<string, unknown>;
   provider: string;
   createdAt: string;
   reviewedAt: string | null;
@@ -104,6 +90,7 @@ type VerificationRow = {
   reviewedBy: string | null;
   submittedBy: { id: string; name: string; email: string; phone: string; userType: string; kycStatus: string; emailVerified: boolean; phoneVerified: boolean };
   property?: { id: string; title: string; address: string; area: string; state: string; ref: string | null; listedAs: string };
+  documents: PrivateFile[];
 };
 
 const kindLabel = { IDENTITY: "Identity (KYC)", BUSINESS: "Business (KYB)", OWNERSHIP: "Ownership", MANDATE: "Agent's authority" };
@@ -118,7 +105,27 @@ const fieldLabel: Record<string, string> = {
   documentType: "Document",
   reference: "Reference",
   notes: "Notes",
+  documentCount: "Copies uploaded",
+  nameOnRecord: "Name on record",
+  dateOfBirthOnRecord: "Date of birth on record",
 };
+
+type Checks = { selfieMatch?: boolean; confidence?: number | null; nameMatches?: boolean; dateOfBirthMatches?: boolean; cacStatus?: string | null };
+const yesNo = (ok: boolean | undefined) => <Status state={ok ? "verified" : "rejected"} size="sm">{ok ? "Matches" : "Doesn't match"}</Status>;
+
+// What was submitted, then what Dojah found, so a reviewer sees the mismatch at a glance.
+function checkRows(v: VerificationRow) {
+  const { checks, ...fields } = v.data as Record<string, unknown> & { checks?: Checks };
+  const rows: { label: string; value: ReactNode }[] = Object.entries(fields)
+    .filter(([, value]) => value !== null && value !== undefined && value !== "")
+    .map(([k, value]) => ({ label: fieldLabel[k] ?? k, value: valueLabel[String(value)] ?? String(value) }));
+  rows.push({ label: "Checked by", value: v.provider });
+  if (checks?.selfieMatch !== undefined) rows.push({ label: "Selfie", value: <>{yesNo(checks.selfieMatch)} {checks.confidence != null && <span className={uiStyles.muted}>{checks.confidence.toFixed(1)}%</span>}</> });
+  if (checks?.nameMatches !== undefined) rows.push({ label: v.kind === "BUSINESS" ? "Registered name" : "Name", value: yesNo(checks.nameMatches) });
+  if (checks?.dateOfBirthMatches !== undefined) rows.push({ label: "Date of birth", value: yesNo(checks.dateOfBirthMatches) });
+  if (checks?.cacStatus) rows.push({ label: "CAC status", value: checks.cacStatus });
+  return rows;
+}
 const valueLabel: Record<string, string> = {
   NIN: "NIN",
   PASSPORT: "International passport",
@@ -134,7 +141,7 @@ const valueLabel: Record<string, string> = {
   OTHER: "Other",
 };
 
-function StatusFilter({ value, onChange, options }: { value: string; onChange: (v: string) => void; options: { value: string; label: string }[] }) {
+export function StatusFilter({ value, onChange, options }: { value: string; onChange: (v: string) => void; options: { value: string; label: string }[] }) {
   return (
     <div className={styles.filter}>
       <SelectField label="Show" name="status" value={value} onChange={(e) => onChange(e.target.value)} options={options} />
@@ -189,12 +196,10 @@ function Checks({ subject }: { subject: "USER" | "PROPERTY" }) {
               </Status>
             </div>
             <div className={styles.itemBody}>
-              <Schedule
-                compact
-                rows={Object.entries(v.data)
-                  .filter(([, value]) => value)
-                  .map(([k, value]) => ({ label: fieldLabel[k] ?? k, value: valueLabel[value] ?? value }))}
-              />
+              <div className={uiStyles.stack}>
+                <Schedule compact rows={checkRows(v)} />
+                {v.documents.length > 0 && <PrivateFiles files={v.documents} base="" editable={false} max={0} addLabel="" hint="" onChange={reload} />}
+              </div>
               <Schedule
                 compact
                 rows={[
@@ -224,8 +229,16 @@ function Checks({ subject }: { subject: "USER" | "PROPERTY" }) {
   );
 }
 
-export const PeopleChecks = () => <Checks subject="USER" />;
-export const PropertyChecks = () => <Checks subject="PROPERTY" />;
+export const PeopleChecks = () => (
+  <Page title="People checks" intro="Identity and business checks Dojah couldn't settle on its own, and every decided check.">
+    <Checks subject="USER" />
+  </Page>
+);
+export const PropertyChecks = () => (
+  <Page title="Property documents" intro="Ownership and authority documents, checked before a listing can go live. Links to the files expire after 15 minutes; reload to get fresh ones.">
+    <Checks subject="PROPERTY" />
+  </Page>
+);
 
 type AdminListing = {
   id: string;
@@ -258,7 +271,7 @@ export function AdminListings() {
   };
 
   return (
-    <>
+    <Page title="Listings" intro="Approve, send back or suspend listings. A listing can go live only once its lister and property documents are verified.">
       <StatusFilter
         value={status}
         onChange={(v) => setParams(v === "PENDING_REVIEW" ? {} : { status: v })}
@@ -293,7 +306,7 @@ export function AdminListings() {
                   rows={[
                     { label: "Lister", value: <>{l.lister.name} <Status state={l.lister.kycStatus === "VERIFIED" ? "verified" : "pending"} size="sm">{l.lister.kycStatus === "VERIFIED" ? "Verified" : "Not verified"}</Status></> },
                     { label: "Listed as", value: l.property.listedAs === "AGENT" ? "Agent" : "Owner" },
-                    { label: "Property documents", value: <Status state={l.property.verificationStatus === "VERIFIED" ? "verified" : "pending"} size="sm">{l.property.verificationStatus === "VERIFIED" ? "Verified" : l.property.verificationStatus === "PENDING" ? "Waiting (Property documents tab)" : l.property.verificationStatus}</Status> },
+                    { label: "Property documents", value: <Status state={l.property.verificationStatus === "VERIFIED" ? "verified" : "pending"} size="sm">{l.property.verificationStatus === "VERIFIED" ? "Verified" : l.property.verificationStatus === "PENDING" ? "Waiting (Property documents)" : l.property.verificationStatus}</Status> },
                     { label: "Address", value: l.property.address },
                     { label: "Rent", value: rent(l.rentAmount, l.rentPeriod) },
                     ...(l.serviceCharge ? [{ label: "Service charge", value: money(l.serviceCharge) }] : []),
@@ -326,7 +339,7 @@ export function AdminListings() {
           );
         })}
       </ul>
-    </>
+    </Page>
   );
 }
 
@@ -380,7 +393,7 @@ export function AdminUsers() {
     NOT_STARTED: <Status state="open" size="sm">Not started</Status>,
   };
   return (
-    <>
+    <Page title="Users" intro="Find an account by email or phone, and suspend or reactivate it.">
       <form className={styles.search} role="search" onSubmit={(e) => { e.preventDefault(); setQuery(q.trim()); }}>
         <Field label="Find by email or phone" name="q" value={q} onChange={(e) => setQ(e.target.value)} />
         <button type="submit" className={button.button}>Search</button>
@@ -430,7 +443,7 @@ export function AdminUsers() {
           </tbody>
         </table>
       )}
-    </>
+    </Page>
   );
 }
 
@@ -439,7 +452,7 @@ type AdminInterest = { id: string; status: keyof typeof interestStatusLabel; cre
 export function AdminInterests() {
   const { data, error, loading, reload } = useApi<{ interests: AdminInterest[] }>("/admin/interests");
   return (
-    <>
+    <Page title="Interests" intro="Every renter interest, newest first.">
       {error && <ErrorNote message={error.message} retry={reload} />}
       {loading && !data && <Loading rows={6} />}
       {data && !data.interests.length && <Empty title="No interests yet" />}
@@ -458,7 +471,7 @@ export function AdminInterests() {
             {data.interests.map((i) => (
               <tr key={i.id}>
                 <td data-label="Renter">
-                  <Link to={`/app/enquiries/${i.id}`} className={table.primary}>{i.seeker}</Link>
+                  <span className={table.primary}>{i.seeker}</span>
                 </td>
                 <td data-label="Property">
                   {i.listing.title}
@@ -474,7 +487,7 @@ export function AdminInterests() {
           </tbody>
         </table>
       )}
-    </>
+    </Page>
   );
 }
 
@@ -485,7 +498,7 @@ export function AdminAudit() {
   const { data, error, loading, reload } = useApi<{ entries: AuditEntry[] }>(`/admin/audit${entity ? `?entityType=${entity}` : ""}`);
   const show = (v: unknown) => (v && typeof v === "object" ? Object.entries(v).map(([k, x]) => `${k}: ${String(x)}`).join(", ") : "");
   return (
-    <>
+    <Page title="Audit log" intro="Every recorded action, newest first.">
       <StatusFilter
         value={entity}
         onChange={setEntity}
@@ -534,6 +547,6 @@ export function AdminAudit() {
         </table>
       )}
       <p className={`${uiStyles.small} ${uiStyles.muted} ${styles.auditNote}`}>Records are append-only. The latest 200 are shown.</p>
-    </>
+    </Page>
   );
 }

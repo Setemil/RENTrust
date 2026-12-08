@@ -391,3 +391,14 @@
     margin-bottom: var(--space-3);
   }
 }
+
+/* The introduction a landlord receives about a renter: the one sentence both sides read. */
+.introduction {
+  padding: var(--space-2) 0;
+  border-block: var(--pen-heavy) solid var(--navy);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--navy);
+  text-wrap: pretty;
+}

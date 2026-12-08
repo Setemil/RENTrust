@@ -6,6 +6,7 @@ import { badRequest, conflict, notFound } from "../../shared/errors";
 import { listingRef, personName } from "../../shared/format";
 import { idParam, note as noteInput, oneOf } from "../../shared/input";
 import { notify } from "../../shared/notify";
+import { privateFiles } from "../../shared/privateFiles";
 import { toast } from "../../shared/toast";
 import { roleNames } from "../auth/users";
 import { photoOrder, setListingStatus, toPhotos } from "../properties/listing";
@@ -22,15 +23,17 @@ const person = (u: { id: string; email: string; userType: string; profile: unkno
 });
 
 export async function overview(_req: Request, res: Response) {
-  const [peopleChecks, propertyChecks, listings, awaiting, users, live] = await Promise.all([
+  const [peopleChecks, propertyChecks, listings, awaiting, users, live, officers, inspections] = await Promise.all([
     prisma.verification.count({ where: { status: "PENDING", subjectType: "USER" } }),
     prisma.verification.count({ where: { status: "PENDING", subjectType: "PROPERTY" } }),
     prisma.listing.count({ where: { status: "PENDING_REVIEW" } }),
     prisma.interest.count({ where: { status: { in: ["REPORT_READY", "AWAITING_DECISION"] } } }),
     prisma.user.count(),
     prisma.listing.count({ where: { status: "LIVE" } }),
+    prisma.officerApplication.count({ where: { status: "PENDING" } }),
+    prisma.inspection.count({ where: { status: "REQUESTED" } }),
   ]);
-  res.json({ peopleChecks, propertyChecks, listings, awaiting, users, live });
+  res.json({ peopleChecks, propertyChecks, listings, awaiting, users, live, officers, inspections });
 }
 
 export async function verifications(req: Request, res: Response) {
@@ -45,7 +48,7 @@ export async function verifications(req: Request, res: Response) {
   const propertyIds = rows.filter((r) => r.subjectType === "PROPERTY").map((r) => r.subjectId);
   const properties = await prisma.property.findMany({ where: { id: { in: propertyIds } }, include: { listing: true } });
   res.json({
-    verifications: rows.map((v) => {
+    verifications: await Promise.all(rows.map(async (v) => {
       const p = properties.find((x) => x.id === v.subjectId);
       return {
         id: v.id,
@@ -68,8 +71,10 @@ export async function verifications(req: Request, res: Response) {
           ref: p.listing ? listingRef(p.listing.ref) : null,
           listedAs: p.listedAs,
         },
+        // The uploaded ownership or mandate documents, as links that expire in a few minutes.
+        documents: p ? await privateFiles("PROPERTY_EVIDENCE", p.id) : [],
       };
-    }),
+    })),
   });
 }
 

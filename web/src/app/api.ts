@@ -17,7 +17,7 @@ export type User = {
   email: string;
   phone: string;
   userType: "IND" | "ORG";
-  profile: { firstName?: string; lastName?: string; orgName?: string };
+  profile: { firstName?: string; lastName?: string; orgName?: string; work?: WorkDetails };
   status: "ACTIVE" | "SUSPENDED";
   kycStatus: KycStatus;
   emailVerified: boolean;
@@ -26,6 +26,9 @@ export type User = {
   createdAt: string;
   roles: RoleName[];
 };
+
+// Where a renter works, as they told RENTrust. It goes into the introduction a landlord receives.
+export type WorkDetails = { occupation?: string; employer?: string; branch?: string };
 
 export type AuthResponse = { token: string; user: User };
 

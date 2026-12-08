@@ -14,7 +14,9 @@ server/
 │   ├── account/        email and phone codes, consents, identity or business check
 │   ├── properties/     a landlord's or agent's own properties, listings and terms
 │   ├── marketplace/    what renters see: search, listing detail, accept terms, save
-│   ├── interests/      show interest, character report, landlord's decision
+│   ├── interests/      show interest, the introduction (character report), landlord's decision
+│   ├── officers/       applying to be an inspection officer; staff approve, reject, revoke
+│   ├── inspections/    renter requests, staff assign, officer checks in with GPS and reports
 │   ├── notifications/  in-app notifications
 │   └── admin/          staff: review checks, moderate listings, users, audit log
 ├── shared/       Small tools every feature uses (listed below)
@@ -77,25 +79,28 @@ On the web side, `useAction` in `web/src/app/useApi.ts` shows any toast that arr
 | `shared/input.ts` | Reading input: `str`, `int`, `oneOf`, `note`, `idParam`, `clientIp` |
 | `shared/auth.ts` | Route guards `requireAuth` and `requireRole(...)`, plus `hasRole(user, ...)` |
 | `shared/audit.ts` | `audit(tx, {...})`: record a sensitive action |
-| `shared/notify.ts` | `notify(tx, {...})`: tell a user something happened |
+| `shared/notify.ts` | `notify(tx, {...})`: tell a user something happened. `notifyAdmins(tx, {...})`: tell every admin, linking to the staff site |
 | `shared/toast.ts` | `toast.success("…")`: pop a message up in the web app (see below) |
 | `shared/email.ts` | `sendEmail({...})`: send one branded email through Resend and wait for it. For codes and links the person is waiting on. |
 | `shared/emailSender.ts` | Sends queued notification emails in the background. `notify()` queues them; you don't call this directly. |
 | `shared/termii.ts` | `sendPhoneCode({ via, phone, code, minutes })`: send a sign-up code by WhatsApp or SMS through Termii |
 | `shared/cloudinary.ts` | Listing photos: sign an upload, check Cloudinary's reply, delete, build image URLs |
+| `shared/privateFiles.ts` | Property documents and inspection photos: private uploads, saved and listed with links that expire after 15 minutes |
+| `shared/dojah.ts` | `checkNinWithSelfie`, `lookupCac`: identity and business checks through Dojah |
+| `shared/gps.ts` | `readPosition(body)` for a phone's GPS reading, `distanceM(a, b)` between two points |
 | `shared/rateLimit.ts` | `limit({ minutes, max, by })`: cap how often a visitor can call a route. Put one on any route that sends a message, checks a secret or works without signing in. |
-| `shared/format.ts` | `listingRef`, `personName` |
+| `shared/format.ts` | `listingRef`, `personName`, `storedPhone` (every phone number as +234…) |
 | `shared/env.ts` | Every environment setting. Don't read `process.env` anywhere else. |
 | `shared/log.ts` | `log.info / log.warn / log.error("what happened", { details })`: the server's only logger. Never use `console.log`. Every request is also logged once when it finishes. |
 | `shared/context.ts` | The current request's ID, IP and user agent (used by `audit`) |
 
 ## Adding a feature
 
-Say you're adding inspections.
+Say you're adding tenancy agreements.
 
-1. **Data.** Add the models to `prisma/schema.prisma`, then run `npx prisma migrate dev --name inspections`.
-2. **Folder.** Create `features/inspections/` with `routes.ts` and `handlers.ts`. Copy `features/notifications/` as the smallest working example.
-3. **Mount it.** Add one line to `routes.ts`: `api.use("/inspections", inspectionRoutes);`
+1. **Data.** Add the models to `prisma/schema.prisma`, then run `npx prisma migrate dev --name agreements`.
+2. **Folder.** Create `features/agreements/` with `routes.ts` and `handlers.ts`. Copy `features/notifications/` as the smallest working example, or `features/officers/` for one with a status.
+3. **Mount it.** Add one line to `routes.ts`: `api.use("/agreements", agreementRoutes);`
 4. **Write the handlers** using the four steps above.
 5. **Check it.** Add the feature's checks to the bottom of `scripts/smoke.mjs`, then run `npm run typecheck` and `npm run smoke`.
 
@@ -104,10 +109,11 @@ Adding a URL to an existing feature is steps 4 and 5, plus one line in that feat
 ## Rules that keep the records trustworthy
 
 - **Every state change writes an audit row** in the same transaction: `await audit(tx, {...})`.
-- **Status changes go through one function per thing.** Use `transitionInterest` (`interests/status.ts`) and `setListingStatus` (`properties/listing.ts`). When you add something with a status, give it its own function like these and call it everywhere.
-- **Nothing that serves as evidence is deleted.** Users, properties and listings have `deletedAt` (soft delete). The audit log, report access log and interest history refuse updates and deletes at the database level.
+- **Status changes go through one function per thing.** Use `transitionInterest` (`interests/status.ts`), `setListingStatus` (`properties/listing.ts`), `transitionInspection` (`inspections/status.ts`) and `transitionOfficerApplication` (`officers/status.ts`). When you add something with a status, give it its own function like these and call it everywhere.
+- **Nothing that serves as evidence is deleted.** Users, properties and listings have `deletedAt` (soft delete). The audit log, report access log, and interest and inspection history refuse updates and deletes at the database level.
 - **Check ownership on every load.** A handler that takes an `:id` must confirm the signed-in user may see that record (see `loadOwn` in `properties/handlers.ts`).
-- **Never put character-report content in a notification.** Email and SMS only say "log in to review".
+- **The introduction is the only character-report content allowed in a notification.** It is one sentence the renter agreed to share (`interests/introduction.ts`). Nothing else from a report goes in an email or SMS.
+- **Keep coordinates private.** Renters see only whether a property was pinned and confirmed. The pin's coordinates go to the lister, the assigned officer and staff.
 
 ## Rules that keep the code easy to change
 

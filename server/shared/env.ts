@@ -14,6 +14,8 @@ export const env = {
   jwtSecret: required("JWT_SECRET"),
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || "1d",
   clientUrl: process.env.CLIENT_URL || "http://localhost:5173",
+  // The staff site (admin), a separate web app on its own address.
+  adminUrl: process.env.ADMIN_URL || "http://localhost:5174",
   // Test mode shows email and phone codes and password-reset links on screen, because email and
   // SMS aren't connected yet. It is on locally. Hosts such as Railway set NODE_ENV=production
   // for you, which turns it off, so a hosted beta sets TEST_MODE=true to keep it on. Turn it off
@@ -38,7 +40,15 @@ export const env = {
     whatsappDeviceId: process.env.TERMII_WHATSAPP_DEVICE_ID || "",
     whatsappTemplateId: process.env.TERMII_WHATSAPP_TEMPLATE_ID || "",
   },
-  // Listing photos on Cloudinary. Without these, photo uploads are switched off.
+  // Identity and business checks through Dojah (dojah.io): NIN with a selfie, and CAC lookups.
+  // Keys are on the Dojah dashboard under Developers > Configuration. Use the sandbox base URL
+  // (https://sandbox.dojah.io) with sandbox keys until real checks are wanted.
+  dojah: {
+    appId: process.env.DOJAH_APP_ID || "",
+    secretKey: process.env.DOJAH_SECRET_KEY || "",
+    baseUrl: (process.env.DOJAH_BASE_URL || "https://api.dojah.io").replace(/\/+$/, ""),
+  },
+  // Listing photos and private documents on Cloudinary. Without these, uploads are switched off.
   cloudinary: {
     cloudName: process.env.CLOUDINARY_CLOUD_NAME || "",
     apiKey: process.env.CLOUDINARY_API_KEY || "",
@@ -47,8 +57,6 @@ export const env = {
   // Log lines as JSON (one object per line) for the host's log viewer, or as readable text
   // locally. Hosts such as Railway set NODE_ENV=production. LOG_FORMAT=json|text overrides it.
   jsonLogs: process.env.LOG_FORMAT ? process.env.LOG_FORMAT === "json" : process.env.NODE_ENV === "production",
-  // How long the simulated character-report provider takes.
-  reportDelayMs: Number(process.env.REPORT_DELAY_MS ?? 4000),
 };
 
 // The email settings this server is missing, named in the log so the fix is obvious.
@@ -64,4 +72,9 @@ export const whatsappMissing = missing({
 });
 export const smsConnected = smsMissing.length === 0;
 export const whatsappConnected = whatsappMissing.length === 0;
+// Phone codes stay "coming soon" until at least one phone route works. Until then a confirmed
+// phone isn't needed for the identity check.
+export const phoneCodesEnabled = smsConnected || whatsappConnected;
+export const dojahMissing = missing({ DOJAH_APP_ID: env.dojah.appId, DOJAH_SECRET_KEY: env.dojah.secretKey });
+export const dojahConnected = dojahMissing.length === 0;
 export const photosConnected = Boolean(env.cloudinary.cloudName && env.cloudinary.apiKey && env.cloudinary.apiSecret);

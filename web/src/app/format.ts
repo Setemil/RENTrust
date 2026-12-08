@@ -1,4 +1,4 @@
-import type { InterestStatus, ListingStatus, PropertyType, RentPeriod, TermsContent } from "./types";
+import type { InspectionOutcome, InspectionStatus, InterestStatus, ListingStatus, PropertyType, RentPeriod, TermsContent } from "./types";
 
 const naira = new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", maximumFractionDigits: 0 });
 
@@ -36,6 +36,22 @@ export const interestStatusLabel: Record<InterestStatus, string> = {
   APPROVED: "Approved",
   REJECTED: "Not approved",
   WITHDRAWN: "Withdrawn",
+};
+
+export const inspectionStatusLabel: Record<InspectionStatus, string> = {
+  REQUESTED: "Finding an officer",
+  ASSIGNED: "Officer assigned",
+  CONFIRMED: "Visit confirmed",
+  IN_PROGRESS: "Officer on site",
+  COMPLETED: "Report ready",
+  CANCELLED: "Cancelled",
+  NO_SHOW: "Couldn't get in",
+};
+
+export const outcomeLabel: Record<InspectionOutcome, string> = {
+  MATCHES_LISTING: "Matches the listing",
+  MINOR_ISSUES: "Minor issues",
+  DOES_NOT_MATCH: "Doesn't match the listing",
 };
 
 export function shortDate(iso: string | null) {
