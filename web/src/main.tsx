@@ -14,6 +14,7 @@ import ListingDetail from "./app/pages/ListingDetail";
 import PropertyCode from "./app/pages/PropertyCode";
 import Listings from "./app/pages/Listings";
 import ForgotPassword from "./app/pages/ForgotPassword";
+import Founder from "./app/pages/Founder";
 import Legal from "./app/pages/Legal";
 import Login from "./app/pages/Login";
 import Notifications from "./app/pages/Notifications";
@@ -47,6 +48,8 @@ createRoot(document.getElementById("root")!).render(
             <Route path="/" element={<App />} />
             <Route path="/terms" element={<Legal doc={terms} key="terms" />} />
             <Route path="/privacy" element={<Legal doc={privacy} key="privacy" />} />
+            {/* A founder's full bio, linked from the landing page's About section. */}
+            <Route path="/team/:slug" element={<Founder />} />
             {/* A property's QR code: opens the listing once signed in. */}
             <Route path="/p/:code" element={<CodeLink />} />
             <Route element={<GuestLayout />}>

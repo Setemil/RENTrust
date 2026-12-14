@@ -1,0 +1,200 @@
+/* A founder's bio, drawn as one survey sheet: the portrait plate on the left (it stays in view
+   while the bio scrolls), the bio on the right at a reading measure. */
+
+.back {
+  margin-left: auto;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--navy);
+}
+
+.page {
+  max-width: calc(var(--page-max) + 2 * var(--gutter));
+  margin-inline: auto;
+  padding: var(--space-4) var(--gutter) var(--space-5);
+}
+
+/* The double drawing frame: a 2px pen border, a 6px gap, then a 1px rule. */
+.sheet {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(12rem, 20rem) minmax(0, 1fr);
+  gap: var(--space-5);
+  align-items: start;
+  padding: clamp(1.5rem, 1rem + 2.5vw, 4rem);
+  border: var(--pen-heavy) solid var(--navy);
+}
+
+.sheet::before {
+  content: "";
+  position: absolute;
+  inset: 6px;
+  border: 1px solid var(--rule);
+  pointer-events: none;
+}
+
+/* The portrait and contact schedule, kept in view while the bio scrolls. */
+.side {
+  position: sticky;
+  top: calc(var(--header-h) + var(--space-3));
+  display: grid;
+  gap: var(--space-3);
+}
+
+/* The portrait plate, with registration ticks at two corners as on the landing page. */
+.portrait {
+  position: relative;
+  aspect-ratio: 4 / 5;
+  margin: 0;
+  border: 1px solid var(--navy);
+}
+
+.portrait::before,
+.portrait::after {
+  content: "";
+  position: absolute;
+  width: 0.9rem;
+  height: 0.9rem;
+  border-color: var(--navy);
+  border-style: solid;
+  pointer-events: none;
+}
+
+.portrait::before {
+  top: -0.45rem;
+  left: -0.45rem;
+  border-width: var(--pen-heavy) 0 0 var(--pen-heavy);
+}
+
+.portrait::after {
+  right: -0.45rem;
+  bottom: -0.45rem;
+  border-width: 0 var(--pen-heavy) var(--pen-heavy) 0;
+}
+
+.portrait img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: grayscale(0.15);
+}
+
+/* Portfolio and email as a small schedule, framed like the facts on the legal pages. */
+.contact {
+  border: var(--pen-heavy) solid var(--navy);
+}
+
+.contact div {
+  padding: 0.6rem 0.85rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+.contact div:last-child {
+  border-bottom: 0;
+}
+
+.contact dt {
+  font-size: var(--text-sm);
+  color: var(--navy-soft);
+}
+
+.contact dd a {
+  font-weight: 700;
+  color: var(--navy);
+  overflow-wrap: anywhere;
+}
+
+.body {
+  max-width: 40rem;
+}
+
+.head {
+  padding-bottom: var(--space-3);
+  border-bottom: var(--pen-heavy) solid var(--navy);
+}
+
+.head h1 {
+  font-size: var(--text-2xl);
+}
+
+.role {
+  margin-top: var(--space-1);
+  font-weight: 700;
+}
+
+.credentials {
+  margin-top: 0.2rem;
+  font-size: var(--text-sm);
+  color: var(--navy-soft);
+}
+
+/* Credentials divided by thin rules. Each item stays whole, and a line only breaks between items;
+   the rule before the first item on each line falls outside the list's box and is clipped. */
+.credentials {
+  display: flex;
+  flex-wrap: wrap;
+  margin-left: -0.5rem;
+  overflow: hidden;
+}
+
+.credentials li {
+  margin-left: -1px;
+  padding-inline: 0.5rem;
+  border-left: 1px solid currentColor;
+  white-space: nowrap;
+}
+
+.motto {
+  margin-top: var(--space-3);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--navy-soft);
+}
+
+.bio {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+/* The closing line, set large under a heavy pen rule, like a note on the drawing. */
+.closing {
+  margin-top: var(--space-4);
+  padding-top: var(--space-3);
+  border-top: var(--pen-heavy) solid var(--navy);
+  font-size: var(--text-xl);
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-top: var(--space-5);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--rule);
+}
+
+.backLink {
+  font-weight: 700;
+}
+
+@media (max-width: 860px) {
+  .sheet {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+
+  .side {
+    position: static;
+  }
+
+  .portrait {
+    max-width: 16rem;
+  }
+}

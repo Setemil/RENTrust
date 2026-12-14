@@ -52,7 +52,7 @@ RENTrust/
 
 ### `web/`: landing site and app
 
-The public landing page (`/`) introduces RENTrust and collects waitlist sign-ups. It is designed as a set of numbered survey-plan sheets. The signed-in app (`/app`, plus `/login` and `/signup`) keeps the same colours, type and square, ruled look, but without the sheet frames. App code lives in `web/src/app/`: shared UI in `ui.tsx`, `Form.tsx` and `Traverse.tsx`, and one file per area in `pages/`.
+The public landing page (`/`) introduces RENTrust, its founders (About us) and links to sign-up. It is designed as a set of numbered survey-plan sheets. The signed-in app (`/app`, plus `/login` and `/signup`) keeps the same colours, type and square, ruled look, but without the sheet frames. App code lives in `web/src/app/`: shared UI in `ui.tsx`, `Form.tsx` and `Traverse.tsx`, and one file per area in `pages/`.
 
 ```
 web/src/
@@ -69,7 +69,7 @@ web/src/
 - Animations use GSAP through `useMotion`. They only run when the visitor allows motion, and the markup's default is always the finished state.
 - Every section is wrapped in `Sheet`, which draws the frame, the sheet number and the scale bar.
 - Bearings and distances on the hero plot are calculated from its corner points in `plan/geometry.ts`, so editing the shape keeps the labels correct.
-- The waitlist form has no backend yet. It opens the visitor's email app addressed to `CONTACT_EMAIL`. Replace `handleSubmit` in `WaitlistForm.tsx` once an API endpoint exists, and confirm the real contact address.
+- The About section's mission, vision, services and commitments are in `about`, and the founders' names, photos, bios, portfolios and emails are in `team`, both in `web/src/content.ts`. Photos go in `web/public/team/`. A founder with a bio gets a page at `/team/<slug>` (`app/pages/Founder.tsx`).
 - Design rules and tokens are recorded in [`DESIGN.md`](DESIGN.md). Product context is in [`PRODUCT.md`](PRODUCT.md).
 
 ### `server/`: API

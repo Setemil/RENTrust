@@ -120,7 +120,7 @@ components:
 
 **Creative North Star: "The Registered Survey Plan"**
 
-RENTrust proves a rental the way a licensed surveyor proves a plot, so every surface is a drawing sheet: cool drafting film, navy technical-pen linework, beacons with IDs, bearings and distances on edges, a framed title block, a north arrow and scale bars. Trust is shown by drawing the mechanism, never by adjectives or imagery. The category default (an apartment photo under a search bar) is rejected outright; there is no photography in this system.
+RENTrust proves a rental the way a licensed surveyor proves a plot, so every surface is a drawing sheet: cool drafting film, navy technical-pen linework, beacons with IDs, bearings and distances on edges, a framed title block, a north arrow and scale bars. Trust is shown by drawing the mechanism, never by adjectives or imagery. The category default (an apartment photo under a search bar) is rejected outright; the only photography is the founders' portraits, framed as plates.
 
 The page is a set of numbered sheets. Each sheet carries a double drawing border and a sheet/scale cell bottom-right ("Sheet 2 of 5 · 1:100"), and the scale rises sheet by sheet from 1:200 to 1:10, zooming from the whole parcel to the detail of signing up. The faint background grid grows with the scale, so the zoom is felt, not just labelled. Density is calm and technical: generous sheet padding, hairline rules between rows, a single family of type with tabular figures.
 
@@ -189,7 +189,7 @@ Sheet scales run 1:200, 1:100, 1:50, 1:20, 1:10. A scale unit is derived per she
 
 Spacing runs on a six-step rhythm (0.5, 1, 1.5, 2.5, 4rem and a fluid 4.5–8rem). Rows in schedules and notes are separated by hairline rules, with the first row ruled in the 2px pen.
 
-The header is sticky, 4rem tall, on film with a hairline bottom rule. The hero sheet always fills exactly one viewport (min-height 100svh minus the header), widens up to 160rem with the header aligned to it, and is the only sheet visible on load at any desktop size. The hero on desktop is an absolutely composed plate at the plan's 1200:680 aspect, sized to fit the first viewport; the parcel is centred and the copy (headline, green slogan line, body, two buttons) is centred inside it. The page carries exactly one waitlist form, in the closing title block; every other call to action links down to it. Breakpoints: 860px (hero, title block, landlord schedule and steps collapse to one column; the nav hides; the plan's strokes and labels enlarge), 560px (form rows and schedule rows stack), 1100px (checks diagram sits beside its notes, joined by leader lines).
+The header is sticky, 4rem tall, on film with a hairline bottom rule. The hero sheet always fills exactly one viewport (min-height 100svh minus the header), widens up to 160rem with the header aligned to it, and is the only sheet visible on load at any desktop size. The hero on desktop is an absolutely composed plate at the plan's 1200:680 aspect, sized to fit the first viewport; the parcel is centred and the copy (headline, green slogan line, body, two buttons) is centred inside it. There is no waitlist: the calls to action go to sign-up (`/signup`, or `/signup?as=landlord` from the landlord sheet). The last sheet is About RENTrust, on navy: the company in a sentence; the mission, vision, services and commitments behind a row of four ruled tab cells (2×2 below 860px; the chosen cell fills with film), so only one shows at a time; the co-founders as portrait plates with corner registration ticks (name, then title, then a "Read full bio" link; an empty hatched frame until a photo is added); then a sign-up row. Each founder with a bio has a page at `/team/<slug>`: one framed film sheet, the portrait plate sticky on the left, the bio at a 40rem measure, a closing line under a heavy pen rule. Breakpoints: 860px (hero, title block, landlord schedule and steps collapse to one column; the nav hides; the plan's strokes and labels enlarge), 560px (form rows and schedule rows stack), 1100px (checks diagram sits beside its notes, joined by leader lines).
 
 ## Elevation & Depth
 
@@ -229,7 +229,7 @@ The signature container and the home of every conversion form, drawn like a draw
 ### Navigation
 - **Style:** sticky film header, wordmark left, text links right in Label 600 Faded Pen, then a small primary button.
 - **Hover:** links darken to navy and underline.
-- **Mobile:** links hide below 860px; the wordmark and the waitlist button remain.
+- **Mobile:** links hide below 860px; the wordmark, Sign in and Create an account remain.
 
 ### Sheet
 The page's unit of composition. A double frame (2px pen, 6px gap, 1px rule), optional scale-tied grid, a header (Headline plus a Lead intro, max 40rem), and the sheet/scale cell bottom-right with a four-segment scale bar. Tones: film (default) or navy (the closing sheet only).
@@ -249,7 +249,7 @@ Stations on a 2px navy line: open 16px beacons for steps in progress, a green be
 - **Do** set every number in tabular figures.
 - **Do** separate rows with 1px rules and lead a schedule with a 2px pen rule.
 - **Do** build motion with GSAP through `useMotion` in `web/src/lib/motion.ts`, which wraps `useGSAP` and `gsap.matchMedia()`: animations run only under `prefers-reduced-motion: no-preference`, and the markup's default state is always the finished drawing, so reduced motion and failed scripts show the verified plan.
-- **Do** limit motion to these explanatory moments: the hero traverse (CSS, on load), the hero sheet shrinking to the standard sheet width (GSAP scroll scrub, only when it is wider than the other sheets), the checks convergence (scroll scrub) and the Steps route drawing station to station (scroll scrub). Don't add section reveals, hover lifts or parallax.
+- **Do** limit motion to these explanatory moments: the hero traverse (CSS, on load), the hero sheet shrinking to the standard sheet width (GSAP scroll scrub, only when it is wider than the other sheets), the checks convergence (scroll scrub), the Steps route drawing station to station (scroll scrub), and the About tabs (CSS, on click): the chosen panel swipes in from the side the visitor moved towards, its rows drop into place in turn, and each service drops open with its plus turning into a minus. Don't add section reveals, hover lifts or parallax.
 
 ### Don't:
 - **Don't** use property photography or an image-under-search-bar hero.

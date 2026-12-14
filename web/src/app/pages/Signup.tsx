@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { useSearchParams } from "react-router";
 import button from "../../components/Button.module.css";
 import type { RegisterInput } from "../api";
 import AuthLayout from "../AuthLayout";
@@ -43,7 +44,9 @@ function validate(input: RegisterInput): Errors {
 
 export default function Signup() {
   const { register } = useAuth();
-  const [role, setRole] = useState<RegisterInput["role"]>("SEEKER");
+  // The landing page's "Sign up as a landlord" link arrives with ?as=landlord.
+  const [params] = useSearchParams();
+  const [role, setRole] = useState<RegisterInput["role"]>(params.get("as") === "landlord" ? "LANDLORD" : "SEEKER");
   const [userType, setUserType] = useState<RegisterInput["userType"]>("IND");
   const [errors, setErrors] = useState<Errors>({});
   const [formError, setFormError] = useState("");
