@@ -11,7 +11,7 @@ import { StaffLayout, StaffLogin } from "./StaffShell";
 import "../styles/tokens.css";
 import "../styles/base.css";
 
-// The staff site (admin.rentrust.ng): RENTrust admins only. The API enforces the same rule.
+// The staff site (admin-staging.rentrust.ng, admin-prod.rentrust.ng): RENTrust admins only. The API enforces the same rule.
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <BrowserRouter>

@@ -6,7 +6,7 @@ RENTrust runs on Railway as one project with two environments, each with its own
 | --- | --- | --- |
 | Deploys from | `main` | `alpha` |
 | Web | `https://rentrust.ng` | `https://staging.rentrust.ng` |
-| Staff site | `https://admin.rentrust.ng` | `https://admin-staging.rentrust.ng` |
+| Staff site | `https://admin-prod.rentrust.ng` | `https://admin-staging.rentrust.ng` |
 | API | `https://api.rentrust.ng` | `https://api-staging.rentrust.ng` |
 
 A push to a branch redeploys whichever of the server or web folders changed, in that branch's environment. Sections 1 to 5 build one environment; do them in staging, then repeat in production with the differences in [section 6](#6-staging-and-production). Sections 7 and 8 put the domain and email on top.
@@ -109,9 +109,9 @@ Switch environment with the menu at the top of the Railway project. Each environ
 | `DATABASE_URL` | that environment's own `Postgres` | that environment's own `Postgres` |
 | `JWT_SECRET` | its own random value | a different one |
 | `CLIENT_URL` (server) | `https://rentrust.ng` | `https://staging.rentrust.ng` |
-| `ADMIN_URL` (server) | `https://admin.rentrust.ng` | `https://admin-staging.rentrust.ng` |
+| `ADMIN_URL` (server) | `https://admin-prod.rentrust.ng` | `https://admin-staging.rentrust.ng` |
 | `VITE_API_URL` (web, admin) | `https://api.rentrust.ng/api/v1` | `https://api-staging.rentrust.ng/api/v1` |
-| `VITE_MAIN_URL` / `VITE_ADMIN_URL` (web, admin) | `https://rentrust.ng` / `https://admin.rentrust.ng` | `https://staging.rentrust.ng` / `https://admin-staging.rentrust.ng` |
+| `VITE_MAIN_URL` / `VITE_ADMIN_URL` (web, admin) | `https://rentrust.ng` / `https://admin-prod.rentrust.ng` | `https://staging.rentrust.ng` / `https://admin-staging.rentrust.ng` |
 | `VITE_ENV` (web) | `production` (hides the "Test site" strip) | leave unset |
 | `DOJAH_APP_ID`, `DOJAH_SECRET_KEY` (server) | live keys | sandbox keys |
 | `DOJAH_BASE_URL` (server) | `https://api.dojah.io` | `https://sandbox.dojah.io` |
@@ -143,7 +143,7 @@ npm run admin:grant -- setemi.loye@rentrust.ng
 
 1. Sign up to Cloudflare with `rentrust.org@gmail.com`, then **Add a domain** → `rentrust.ng` → the Free plan.
 2. In GO54, replace the domain's nameservers with the two Cloudflare shows. Wait until Cloudflare marks the domain **Active**.
-3. In Railway, open each service's **Settings → Networking → Custom Domain** and add its address, with port **8080**: `rentrust.ng` (production web), `api.rentrust.ng` (production server), `staging.rentrust.ng` (staging web), `api-staging.rentrust.ng` (staging server), `admin.rentrust.ng` and `admin-staging.rentrust.ng` (staff sites).
+3. In Railway, open each service's **Settings → Networking → Custom Domain** and add its address, with port **8080**: `rentrust.ng` (production web), `api.rentrust.ng` (production server), `staging.rentrust.ng` (staging web), `api-staging.rentrust.ng` (staging server), `admin-prod.rentrust.ng` (production staff site), `admin-staging.rentrust.ng` (staging staff site).
 4. For each one, Railway shows a **CNAME** and a **TXT** record. Copy both into Cloudflare → **DNS**. Set every CNAME to **DNS only** (grey cloud). Proxying adds a second hop, which would break `TRUST_PROXY=1`.
 5. Send `www` to the bare domain, because the API accepts only one web address. In Cloudflare add an **A** record `www` → `192.0.2.1`, **Proxied**, then under **Rules → Redirect Rules** use the "Redirect from WWW to root" template.
 6. Update `CLIENT_URL`, `ADMIN_URL`, `VITE_API_URL`, `VITE_MAIN_URL` and `VITE_ADMIN_URL` (section 6) and redeploy. `VITE_API_URL` only takes effect when the web app is rebuilt.

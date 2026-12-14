@@ -20,6 +20,15 @@
       "port": 5173
     },
     {
+      "name": "admin",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd web && npm run dev:admin"
+      ],
+      "port": 5174
+    },
+    {
       "name": "api-preview-db",
       "runtimeExecutable": "sh",
       "runtimeArgs": [
