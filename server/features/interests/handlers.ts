@@ -9,6 +9,8 @@ import { clientIp, idParam, note, oneOf, str } from "../../shared/input";
 import { notify } from "../../shared/notify";
 import { toast } from "../../shared/toast";
 import { CONSENT_DOC_VERSION } from "../account/consent";
+import { workMissing } from "../account/work";
+import { identityCleared } from "../../shared/identity";
 import { isRemoved, listingInclude } from "../properties/listing";
 import { transitionInspection } from "../inspections/status";
 import { sendIntroduction } from "./introduction";
@@ -108,7 +110,15 @@ export async function create(req: Request, res: Response) {
   if (listing.property.listerId === user.id) throw badRequest("You can't show interest in your own listing");
 
   // The gate (spec section 8): verified identity and the current terms version accepted.
-  if (user.kycStatus !== "VERIFIED") throw forbidden("Complete your identity check before showing interest");
+  if (!identityCleared(user)) throw forbidden("Complete your identity check before showing interest");
+  // Renters also complete their work details: they make the introduction the landlord reads.
+  if (user.userType !== "ORG") {
+    const missing = await workMissing(user);
+    if (missing.length) throw forbidden(`Complete your work details first. Still needed: ${missing.join(", ")}`, "WORK_DETAILS_REQUIRED");
+    const household = (user.profile as { householdSize?: number }).householdSize ?? 1;
+    const max = listing.property.maxOccupants;
+    if (max && household > max) throw forbidden(`This property is for at most ${max} ${max === 1 ? "person" : "people"}, and your household is ${household}`, "TOO_MANY_OCCUPANTS");
+  }
   const terms = listing.terms[0];
   const acceptance = terms
     ? await prisma.termsAcceptance.findUnique({ where: { userId_termsId: { userId: user.id, termsId: terms.id } } })

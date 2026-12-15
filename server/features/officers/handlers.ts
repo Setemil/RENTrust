@@ -1,4 +1,5 @@
 import type { Request, Response } from "express";
+import { identityCleared } from "../../shared/identity";
 import type { OfficerApplicationStatus, Prisma } from "../../generated/prisma/client";
 import { audit } from "../../shared/audit";
 import { prisma } from "../../shared/db";
@@ -40,7 +41,7 @@ function view(a: Prisma.OfficerApplicationGetPayload<{ include: { user: true } }
 export async function apply(req: Request, res: Response) {
   const user = req.user!;
   if (user.userType !== "IND") throw forbidden("Inspection officers apply as individuals, not organisations");
-  if (user.kycStatus !== "VERIFIED") throw forbidden("Verify your identity before applying", "KYC_REQUIRED");
+  if (!identityCleared(user)) throw forbidden("Verify your identity before applying", "KYC_REQUIRED");
   const open = await prisma.officerApplication.findFirst({ where: { userId: user.id, status: { in: ["PENDING", "APPROVED"] } } });
   if (open) throw conflict(open.status === "PENDING" ? "Your application is already with RENTrust" : "You're already an inspection officer");
   const areas = readAreas(req.body?.areas);

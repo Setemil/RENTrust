@@ -127,17 +127,24 @@ function ReportPanel({ interest, onOpened }: { interest: ListerInterest; onOpene
 
   const r = report.report;
   const p = r.payload;
+  const self = p.employment === "SELF_EMPLOYED";
   const work = [
-    ...(p.occupation ? [{ label: "Occupation", value: p.occupation }] : []),
-    ...(p.employer ? [{ label: "Employer", value: p.employer }] : []),
+    ...(p.gender ? [{ label: "Gender", value: p.gender === "FEMALE" ? "Female" : "Male" }] : []),
+    ...(p.maritalStatus ? [{ label: "Marital status", value: p.maritalStatus === "MARRIED" ? "Married" : "Single" }] : []),
+    ...(p.householdSize ? [{ label: "People moving in", value: String(p.householdSize) }] : []),
+    ...(p.employment ? [{ label: "Occupation", value: self ? "Self-employed" : p.employment === "RETIRED" ? "Retired" : "Employee" }] : []),
+    ...(p.occupation ? [{ label: "Job title", value: p.occupation }] : []),
+    ...(p.employer ? [{ label: self ? "Business" : "Employer", value: p.employer }] : []),
     ...(p.branch ? [{ label: "Branch or office", value: p.branch }] : []),
+    ...(p.workAddress ? [{ label: self ? "Business address" : "Workplace address", value: p.workAddress }] : []),
+    ...(p.employment && p.employment !== "RETIRED" ? [{ label: "Checked", value: self ? (p.businessDocumentsSubmitted ? "Business certificate and status report submitted" : "No documents") : p.workEmailConfirmed ? "Workplace email confirmed" : "Workplace email not on a company domain" }] : []),
   ];
   return (
     <TitleBlock title="Introduction" meta={r.verificationStatus ?? ""}>
       <div className={uiStyles.stack}>
         {p.introduction && <blockquote className={uiStyles.introduction}>{p.introduction}</blockquote>}
         <Schedule compact rows={[{ label: "Name", value: p.name }, ...work]} />
-        {work.length > 0 && <p className={uiStyles.small}>Work details are what the renter told RENTrust. RENTrust hasn't checked them with the employer.</p>}
+        {work.length > 0 && <p className={uiStyles.small}>Personal and work details are what the renter told RENTrust. RENTrust confirmed the workplace email with a code, or holds the business documents the renter uploaded; it hasn't contacted the employer.</p>}
         <dl className={styles.provenance}>
           <div>
             <dt>Source</dt>

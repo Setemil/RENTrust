@@ -25,7 +25,7 @@ type SeedUser = {
   phone: string;
   role: RoleName;
   userType?: "IND" | "ORG";
-  profile: Record<string, string>;
+  profile: Record<string, string | number | object>;
   verified: "full" | "contact" | "none";
   kycPending?: boolean;
 };
@@ -34,7 +34,7 @@ const users: SeedUser[] = [
   { email: "admin@rentrust.test", phone: "08000000001", role: "ADMIN", profile: { firstName: "Ada", lastName: "Admin" }, verified: "full" },
   { email: "landlord@rentrust.test", phone: "08000000002", role: "LANDLORD", profile: { firstName: "Bola", lastName: "Adeyemi" }, verified: "full" },
   { email: "agent@rentrust.test", phone: "08000000003", role: "AGENT", profile: { firstName: "Chidi", lastName: "Okafor" }, verified: "full" },
-  { email: "renter@rentrust.test", phone: "08000000004", role: "SEEKER", profile: { firstName: "Tolu", lastName: "Bakare" }, verified: "full" },
+  { email: "renter@rentrust.test", phone: "08000000004", role: "SEEKER", profile: { firstName: "Tolu", lastName: "Bakare", gender: "MALE", maritalStatus: "SINGLE", householdSize: 1, work: { status: "EMPLOYED", occupation: "engineer", employer: "Seed Ltd", address: "1 Marina, Lagos Island", email: "tolu@seed.ng", emailVerified: true, emailFree: false } }, verified: "full" },
   { email: "company@rentrust.test", phone: "08000000005", role: "SEEKER", userType: "ORG", profile: { orgName: "Kestrel Logistics Ltd" }, verified: "full" },
   { email: "newrenter@rentrust.test", phone: "08000000006", role: "SEEKER", profile: { firstName: "Halima", lastName: "Sani" }, verified: "contact", kycPending: true },
 ];
@@ -184,7 +184,7 @@ async function main() {
           provider: "RENTrust review (test)",
           status: full ? "APPROVED" : "PENDING",
           data: user.userType === "ORG"
-            ? { registeredName: u.profile.orgName, rcNumber: "RC 1234567", representativeName: "Ngozi Eze", representativeRole: "Operations Director" }
+            ? { registeredName: String(u.profile.orgName), rcNumber: "RC 1234567", representativeName: "Ngozi Eze", representativeRole: "Operations Director" }
             : { idType: "NIN", idNumber: "•••••••4821", dateOfBirth: "1992-04-18" },
           submittedById: user.id,
           reviewedAt: full ? new Date() : null,

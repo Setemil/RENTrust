@@ -1,3 +1,4 @@
+import { identityCleared } from "../../shared/identity";
 import bcrypt from "bcrypt";
 import { RoleName, type Prisma } from "../../generated/prisma/client";
 import { prisma } from "../../shared/db";
@@ -44,7 +45,7 @@ export const roleNames = (user: UserWithRoles): RoleName[] => user.roles.map((r)
 // The user as the API returns it: no password hash, roles as a plain list.
 export function toPublicUser(user: UserWithRoles) {
   const { passwordHash: _hash, roles: _roles, ...rest } = user;
-  return { ...rest, roles: roleNames(user) };
+  return { ...rest, roles: roleNames(user), identityCleared: identityCleared(user) };
 }
 
 export async function adminIds(): Promise<string[]> {

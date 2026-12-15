@@ -40,6 +40,8 @@ export type PropertyFields = {
   bedrooms: number;
   bathrooms: number;
   sizeSqm: number | null;
+  // The most people who may live or stay there. Null: no limit.
+  maxOccupants: number | null;
   furnishing: Furnishing;
   amenities: string[];
   description: string;
@@ -100,8 +102,9 @@ export type AccountStatus = {
   phoneRoutes: { whatsapp: boolean; sms: boolean };
   // Phone confirmation waits until a phone route is connected; until then it isn't needed.
   phoneCodes: "on" | "coming_soon";
-  // How the identity check runs: Dojah, admin review alone (test mode), or not yet available.
-  identityChecks: "dojah" | "manual" | "off";
+  // How the identity check runs: Dojah, admin review alone (test mode), not available, or paused
+  // ("coming soon": nothing waits on it).
+  identityChecks: "dojah" | "manual" | "off" | "coming_soon";
   consentVersion: string;
   kycStatus: VerifyState;
   verification: {
@@ -164,14 +167,21 @@ export type CharacterReport = {
     reportDate: string | null;
     verificationStatus: string | null;
     retainUntil: string | null;
-    // The introduction and the work details behind it (self-declared by the renter).
+    // The introduction and the details behind it. The renter gave them; RENTrust checked the
+    // workplace email (or holds the business documents).
     payload: {
       introduction?: string;
       name: string;
+      gender?: "MALE" | "FEMALE";
+      maritalStatus?: "SINGLE" | "MARRIED";
+      householdSize?: number;
+      employment?: "EMPLOYED" | "SELF_EMPLOYED" | "RETIRED";
       occupation?: string;
       employer?: string;
       branch?: string;
-      workSelfDeclared?: boolean;
+      workAddress?: string;
+      workEmailConfirmed?: boolean;
+      businessDocumentsSubmitted?: boolean;
     };
   };
   accessLog: { at: string; by: string }[];

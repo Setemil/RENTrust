@@ -1,4 +1,5 @@
 import type { Request, Response } from "express";
+import { identityCleared } from "../../shared/identity";
 import type { ListingStatus, VerificationStatus } from "../../generated/prisma/client";
 import { audit } from "../../shared/audit";
 import { prisma } from "../../shared/db";
@@ -20,6 +21,7 @@ const person = (u: { id: string; email: string; userType: string; profile: unkno
   email: u.email,
   userType: u.userType,
   kycStatus: u.kycStatus,
+  identityCleared: identityCleared(u),
 });
 
 export async function overview(_req: Request, res: Response) {
@@ -183,7 +185,7 @@ function moderationResult(
   switch (action) {
     case "APPROVE":
       if (listing.status !== "PENDING_REVIEW") throw conflict("Only listings waiting for review can be approved");
-      if (listing.property.lister.kycStatus !== "VERIFIED") throw conflict("The lister's own identity check isn't verified yet");
+      if (!identityCleared(listing.property.lister)) throw conflict("The lister's own identity check isn't verified yet");
       if (listing.property.verificationStatus !== "VERIFIED") throw conflict("Verify the property documents first (Checks tab)");
       return "LIVE";
     case "REJECT":
@@ -246,9 +248,18 @@ export async function users(req: Request, res: Response) {
     orderBy: { createdAt: "desc" },
     take: 200,
   });
+  // Self-employed renters' business documents, so staff can open them from the list.
+  const selfEmployed = rows.filter((u) => (u.profile as { work?: { status?: string } }).work?.status === "SELF_EMPLOYED");
+  const documents = new Map<string, { certificate: unknown; statusReport: unknown }>();
+  for (const u of selfEmployed) {
+    documents.set(u.id, { certificate: await privateFiles("BUSINESS_CERTIFICATE", u.id), statusReport: await privateFiles("STATUS_REPORT", u.id) });
+  }
   res.json({
     users: rows.map((u) => ({
       ...person(u),
+      // Work details, including whether the work email is on a free provider (staff only).
+      work: (u.profile as { work?: unknown }).work ?? null,
+      workDocuments: documents.get(u.id) ?? null,
       phone: u.phone,
       status: u.status,
       roles: roleNames(u),

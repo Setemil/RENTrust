@@ -1,3 +1,4 @@
+import { identityCleared } from "../../shared/identity";
 import { randomInt } from "node:crypto";
 import type { ListingStatus, Prisma } from "../../generated/prisma/client";
 import { photoUrls } from "../../shared/cloudinary";
@@ -75,6 +76,7 @@ export function parseProperty(body: any) {
     bedrooms: int(body.bedrooms, "Bedrooms", { max: 50 })!,
     bathrooms: int(body.bathrooms, "Bathrooms", { max: 50 })!,
     sizeSqm: int(body.sizeSqm, "Size", { min: 1, max: 1_000_000, optional: true }),
+    maxOccupants: int(body.maxOccupants, "Maximum number of people", { min: 1, max: 100, optional: true }),
     furnishing: oneOf(body.furnishing, "Furnishing", FURNISHING),
     amenities: amenities.map((a: unknown) => str(a, "Amenity", { max: 60 })),
     description: str(body.description, "Description", { max: 3000, optional: true }),
@@ -126,7 +128,7 @@ export function isRemoved(listing: ListingWithProperty) {
 // identity is verified; the lister is shown by name and check status only.
 export function toMarketListing(listing: ListingWithProperty, viewer: { kycStatus: string }) {
   const { property } = listing;
-  const canSeeAddress = viewer.kycStatus === "VERIFIED";
+  const canSeeAddress = identityCleared(viewer);
   return {
     id: listing.id,
     ref: listingRef(listing.ref),
@@ -149,6 +151,7 @@ export function toMarketListing(listing: ListingWithProperty, viewer: { kycStatu
       bedrooms: property.bedrooms,
       bathrooms: property.bathrooms,
       sizeSqm: property.sizeSqm,
+      maxOccupants: property.maxOccupants,
       furnishing: property.furnishing,
       amenities: property.amenities,
       description: property.description,

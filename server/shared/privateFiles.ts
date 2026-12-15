@@ -6,12 +6,17 @@ import { photosConnected } from "./env";
 import { HttpError, badRequest, notFound } from "./errors";
 import { int, oneOf, str } from "./input";
 
-// Private files: property documents and inspection photos. The upload works like listing photos
+// Private files: property documents, inspection photos and a renter's business documents. The upload works like listing photos
 // (sign, browser uploads to Cloudinary, we check the reply), but the file is "authenticated" on
 // Cloudinary and only ever shown through a link that expires. Who may upload or see a file is
 // the calling feature's job; these helpers only store and list.
 
-const FOLDER: Record<FilePurpose, string> = { PROPERTY_EVIDENCE: "properties", INSPECTION_PHOTO: "inspections" };
+const FOLDER: Record<FilePurpose, string> = {
+  PROPERTY_EVIDENCE: "properties",
+  INSPECTION_PHOTO: "inspections",
+  BUSINESS_CERTIFICATE: "work-certificates",
+  STATUS_REPORT: "work-status-reports",
+};
 const folderFor = (purpose: FilePurpose, subjectId: string) => `rentrust/private/${FOLDER[purpose]}/${subjectId}`;
 
 function assertUploadsOn() {

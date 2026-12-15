@@ -96,6 +96,7 @@ function Form({ existing }: { existing?: OwnProperty }) {
       bedrooms: toNumber(data.get("bedrooms")) ?? 0,
       bathrooms: toNumber(data.get("bathrooms")) ?? 0,
       sizeSqm: toNumber(data.get("sizeSqm")),
+      maxOccupants: toNumber(data.get("maxOccupants")),
       furnishing: toText(data.get("furnishing")),
       amenities: toText(data.get("amenities")).split(/\n|,/).map((a) => a.trim()).filter(Boolean),
       description: toText(data.get("description")),
@@ -151,6 +152,7 @@ function Form({ existing }: { existing?: OwnProperty }) {
           {type !== "OFFICE" && <Field label="Bedrooms" name="bedrooms" inputMode="numeric" defaultValue={p?.bedrooms ?? 1} />}
           <Field label="Bathrooms" name="bathrooms" inputMode="numeric" defaultValue={p?.bathrooms ?? 1} />
           <Field label="Size (m²)" name="sizeSqm" inputMode="numeric" defaultValue={p?.sizeSqm ?? ""} />
+          <Field label="Maximum people (optional)" name="maxOccupants" inputMode="numeric" defaultValue={p?.maxOccupants ?? ""} hint="Most who may live or stay there. Leave empty for no limit." />
           <SelectField
             label="Finish"
             name="furnishing"

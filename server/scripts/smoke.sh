@@ -18,6 +18,8 @@ export TERMII_API_KEY=smoke-termii TERMII_BASE_URL=http://localhost:5098 TERMII_
 export TERMII_WHATSAPP_DEVICE_ID=smoke-device TERMII_WHATSAPP_TEMPLATE_ID=smoke-template
 # Identity checks go to a fake Dojah that smoke.mjs runs on port 5099.
 export DOJAH_APP_ID=smoke-app DOJAH_SECRET_KEY=smoke-dojah DOJAH_BASE_URL=http://localhost:5099
+# Identity checks are paused by default; the smoke test turns them on to exercise them.
+export IDENTITY_CHECKS=on
 export ADMIN_URL=http://localhost:5174
 
 psql "$BASE" -qc "DROP DATABASE IF EXISTS $SMOKE_DB" -c "CREATE DATABASE $SMOKE_DB" 2>/dev/null

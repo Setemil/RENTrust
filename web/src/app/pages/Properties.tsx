@@ -195,12 +195,12 @@ function TermsEditor({ property, onDone, onCancel }: { property: OwnProperty; on
   );
 }
 
-function PathToLive({ property, verified, onChange }: { property: OwnProperty; verified: boolean; onChange: () => void }) {
+function PathToLive({ property, verified, paused, onChange }: { property: OwnProperty; verified: boolean; paused: boolean; onChange: () => void }) {
   const status = property.listing.status;
   const docs = property.verificationStatus;
   const pinned = property.lat !== null;
   const steps: { label: string; state: BeaconState; note: string }[] = [
-    { label: "Your identity", state: verified ? "verified" : "open", note: verified ? "Verified." : "Finish your identity check on Home first." },
+    { label: "Your identity", state: verified ? "verified" : "open", note: verified ? (paused ? "Identity checks are coming soon; not needed for now." : "Verified.") : "Finish your identity check on Home first." },
     {
       label: "Location pinned",
       state: property.locationVerifiedAt ? "verified" : pinned ? "pending" : "open",
@@ -377,6 +377,7 @@ export function PropertyDetail() {
                 { label: "Finish", value: furnishingLabel[p.furnishing] },
                 { label: "Rent", value: rent(l.rentAmount, l.rentPeriod) },
                 ...(l.serviceCharge ? [{ label: "Service charge", value: money(l.serviceCharge) }] : []),
+                ...(p.maxOccupants ? [{ label: "Maximum people", value: String(p.maxOccupants) }] : []),
                 ...l.otherCharges.map((c) => ({ label: c.label, value: money(c.amount) })),
                 { label: "Amenities", value: p.amenities.join(", ") || "None listed" },
               ]}
@@ -384,7 +385,7 @@ export function PropertyDetail() {
           </Section>
         </div>
         <div className={uiStyles.stack}>
-          <PathToLive property={p} verified={user?.kycStatus === "VERIFIED"} onChange={reload} />
+          <PathToLive property={p} verified={Boolean(user?.identityCleared)} paused={user?.kycStatus !== "VERIFIED"} onChange={reload} />
           <Availability property={p} onChange={reload} />
           <PropertyQr property={p} />
         </div>

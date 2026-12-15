@@ -161,6 +161,8 @@ model ListingPhoto {
 enum FilePurpose {
   PROPERTY_EVIDENCE // ownership or mandate documents for a property check
   INSPECTION_PHOTO // photos an officer takes during an inspection
+  BUSINESS_CERTIFICATE // a self-employed renter's business registration certificate (subject: the renter)
+  STATUS_REPORT // a self-employed renter's CAC status report (subject: the renter)
 }
 
 // A private file on Cloudinary (uploaded as "authenticated"). It is never public: the API hands
@@ -188,6 +190,7 @@ model PrivateFile {
 enum OtpChannel {
   EMAIL
   PHONE
+  WORK_EMAIL // a code sent to a renter's workplace email
 }
 
 model OtpCode {
@@ -280,6 +283,8 @@ model Property {
   bedrooms           Int          @default(0)
   bathrooms          Int          @default(0)
   sizeSqm            Int?         @map("size_sqm")
+  // The most people who may live or stay there, set by the lister. Null means no limit.
+  maxOccupants       Int?         @map("max_occupants")
   furnishing         Furnishing   @default(UNFURNISHED)
   amenities          Json         @default("[]")
   description        String       @default("")

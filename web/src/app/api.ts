@@ -17,9 +17,11 @@ export type User = {
   email: string;
   phone: string;
   userType: "IND" | "ORG";
-  profile: { firstName?: string; lastName?: string; orgName?: string; work?: WorkDetails };
+  profile: { firstName?: string; lastName?: string; orgName?: string; work?: WorkDetails; gender?: Gender; maritalStatus?: MaritalStatus; householdSize?: number };
   status: "ACTIVE" | "SUSPENDED";
   kycStatus: KycStatus;
+  // Passes the identity gates: verified, or identity checks are paused on this server.
+  identityCleared: boolean;
   emailVerified: boolean;
   phoneVerified: boolean;
   mfaEnabled: boolean;
@@ -27,8 +29,20 @@ export type User = {
   roles: RoleName[];
 };
 
-// Where a renter works, as they told RENTrust. It goes into the introduction a landlord receives.
-export type WorkDetails = { occupation?: string; employer?: string; branch?: string };
+export type Gender = "MALE" | "FEMALE";
+export type MaritalStatus = "SINGLE" | "MARRIED";
+
+// Where a renter works, as they told RENTrust, and how it was checked. It goes into the
+// introduction a landlord receives. `employer` is the business name for the self-employed.
+export type WorkDetails = {
+  status?: "EMPLOYED" | "SELF_EMPLOYED" | "RETIRED";
+  occupation?: string;
+  employer?: string;
+  branch?: string;
+  address?: string;
+  email?: string;
+  emailVerified?: boolean;
+};
 
 export type AuthResponse = { token: string; user: User };
 

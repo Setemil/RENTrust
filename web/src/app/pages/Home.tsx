@@ -270,6 +270,10 @@ function rowsFor(s: AccountStatus, user: { email: string; phone: string; userTyp
   if (s.kycStatus === "PENDING") Object.assign(identity, { state: "pending", status: "In review", action: undefined, detail: `Submitted ${shortDate(v?.createdAt ?? null)}. RENTrust will let you know here.` });
   if (s.kycStatus === "VERIFIED") Object.assign(identity, { state: "verified", status: "Verified", action: undefined, detail: v?.reviewedAt ? `Verified ${shortDate(v.reviewedAt)}` : identity.detail });
   if (s.kycStatus === "REJECTED") Object.assign(identity, { state: "rejected", status: "Didn't pass", action: "Try again", detail: v?.reviewNote ?? identity.detail });
+  // Paused on this server: nothing waits on it, so it isn't counted or offered.
+  if (s.identityChecks === "coming_soon" && s.kycStatus !== "VERIFIED") {
+    Object.assign(identity, { state: "muted", status: "Coming soon", action: undefined, blockedBy: undefined, detail: `${isOrg ? "Checking your CAC registration" : "Checking your identity"} is coming soon. You don't need it for now.` });
+  }
 
   return [
     { key: "email", name: "Email address", detail: user.email, state: s.emailVerified ? "verified" : "open", status: s.emailVerified ? "Confirmed" : "Not confirmed", action: s.emailVerified ? undefined : "Confirm" },
@@ -295,7 +299,8 @@ function NextSteps({ roles, verified }: { roles: string[]; verified: boolean }) 
   const items: { to: string; label: string; body: string }[] = [];
 
   if (roles.includes("SEEKER")) {
-    items.push({ to: "/app/listings", label: "Browse the marketplace", body: verified ? "Every listed property and lister has been checked." : "You can browse now. Showing interest needs your identity check." });
+    items.push({ to: "/app/listings", label: "Browse the marketplace", body: verified ? "Every listed property's documents have been checked by RENTrust." : "You can browse now. Showing interest needs your identity check." });
+    items.push({ to: "/app/profile", label: "Complete your profile", body: "Who will live there and where you work. Landlords read it when you show interest, so it's needed first." });
     items.push({ to: "/app/interests", label: "Track your interests", body: "Where each one stands, from the landlord's terms to their decision." });
   }
   if (roles.includes("LANDLORD") || roles.includes("AGENT")) {
@@ -403,7 +408,7 @@ export default function Home() {
             </ol>
           )}
         </Section>
-        <NextSteps roles={user.roles} verified={user.kycStatus === "VERIFIED"} />
+        <NextSteps roles={user.roles} verified={user.identityCleared} />
       </div>
     </Page>
   );

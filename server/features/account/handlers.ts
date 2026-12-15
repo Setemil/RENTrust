@@ -2,7 +2,7 @@ import { createHash, randomInt } from "node:crypto";
 import type { Request, Response } from "express";
 import { audit } from "../../shared/audit";
 import { prisma } from "../../shared/db";
-import { dojahConnected, emailConnected, emailMissing, env, phoneCodesEnabled, smsConnected, smsMissing, whatsappConnected, whatsappMissing } from "../../shared/env";
+import { dojahConnected, identityChecksEnabled, emailConnected, emailMissing, env, phoneCodesEnabled, smsConnected, smsMissing, whatsappConnected, whatsappMissing } from "../../shared/env";
 import { sendEmail } from "../../shared/email";
 import { HttpError, badRequest, conflict } from "../../shared/errors";
 import { clientIp, oneOf, str } from "../../shared/input";
@@ -20,8 +20,8 @@ import { type CheckOutcome, checkBusiness, checkPerson } from "./identity";
 // Phone codes are "coming soon" until a phone route is connected (phoneCodesEnabled in env.ts);
 // until then the phone step is skipped.
 
-const OTP_MINUTES = 10;
-const OTP_MAX_ATTEMPTS = 5;
+export const OTP_MINUTES = 10;
+export const OTP_MAX_ATTEMPTS = 5;
 // Email codes go by email (Resend); phone codes by WhatsApp or SMS (Termii). A route that isn't
 // connected shows the code on the page instead, but only in test mode (see env.ts).
 type Route = "EMAIL" | PhoneRoute;
@@ -31,7 +31,7 @@ const ROUTE: Record<Route, { name: string; connected: boolean; missing: string[]
   SMS: { name: "SMS", connected: smsConnected, missing: smsMissing, off: "We can't send text messages right now. Try WhatsApp instead." },
 };
 
-const hashCode = (code: string) => createHash("sha256").update(code).digest("hex");
+export const hashCode = (code: string) => createHash("sha256").update(code).digest("hex");
 
 // Only the current version counts: after the documents change, everyone accepts them again.
 async function hasAcceptedTerms(userId: string) {
@@ -63,8 +63,9 @@ export async function status(req: Request, res: Response) {
     // Which ways a phone code can go, so the page only offers the ones that work.
     phoneRoutes: { whatsapp: whatsappConnected, sms: smsConnected },
     phoneCodes: phoneCodesEnabled ? "on" : "coming_soon",
-    // How the identity check runs here: Dojah, admin review alone (test mode), or not at all.
-    identityChecks: dojahConnected ? "dojah" : env.testMode ? "manual" : "off",
+    // How the identity check runs here: paused (coming soon), Dojah, admin review alone (test
+    // mode), or not at all.
+    identityChecks: !identityChecksEnabled ? "coming_soon" : dojahConnected ? "dojah" : env.testMode ? "manual" : "off",
     kycStatus: user.kycStatus,
     verification,
   });
@@ -163,6 +164,7 @@ export async function acceptConsents(req: Request, res: Response) {
 }
 
 async function assertReadyForVerification(user: UserWithRoles) {
+  if (!identityChecksEnabled) throw conflict("Identity checks are coming soon. You don't need one for now.", "IDENTITY_CHECKS_COMING_SOON");
   if (user.kycStatus === "PENDING") throw conflict("Your check is already being reviewed");
   if (user.kycStatus === "VERIFIED") throw conflict("Your account is already verified");
   if (!user.emailVerified) throw badRequest("Confirm your email first");
@@ -226,23 +228,4 @@ export async function submitVerification(req: Request, res: Response) {
     status: v.status,
     toast: outcome.status === "APPROVED" ? toast.success(message.title) : outcome.status === "PENDING" ? toast.info(message.title) : undefined,
   });
-}
-
-// Work details a renter may add, for the introduction landlords receive when they show interest
-// (interests/introduction.ts). All optional and self-declared; an empty field removes it.
-export async function updateWork(req: Request, res: Response) {
-  const user = req.user!;
-  const body = req.body ?? {};
-  const work: Record<string, string> = {};
-  for (const [key, label] of [["occupation", "Occupation"], ["employer", "Employer"], ["branch", "Branch or office"]] as const) {
-    const value = str(body[key], label, { max: 80, optional: true });
-    if (value) work[key] = value;
-  }
-  if (work.branch && !work.employer) throw badRequest("Add the employer the branch belongs to");
-  const profile = { ...(user.profile as Record<string, unknown>), work };
-  await prisma.$transaction(async (tx) => {
-    await tx.user.update({ where: { id: user.id }, data: { profile } });
-    await audit(tx, { actorId: user.id, action: "user.work_updated", entityType: "User", entityId: user.id, after: { fields: Object.keys(work) } });
-  });
-  res.json({ work, toast: toast.success("Work details saved") });
 }

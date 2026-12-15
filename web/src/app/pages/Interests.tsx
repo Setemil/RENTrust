@@ -141,7 +141,7 @@ export function InterestDetail() {
           <div className={uiStyles.stack}>
             {i.introduction && <blockquote className={uiStyles.introduction}>{i.introduction}</blockquote>}
             <p className={uiStyles.small}>
-              This is all the landlord receives about you: your name, whether your identity is verified, and the work details from your{" "}
+              This is all the landlord receives about you: your name, whether your identity is verified, your gender, marital status and the work details from your{" "}
               <Link to="/app/profile">profile</Link>. Each time they open it is logged.
             </p>
             {canWithdraw && (

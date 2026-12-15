@@ -253,7 +253,7 @@ type AdminListing = {
   publishedAt: string | null;
   photos: Photo[];
   property: { id: string; type: "RESIDENTIAL" | "SHORT_LET" | "OFFICE"; title: string; address: string; area: string; lga: string; state: string; bedrooms: number; bathrooms: number; description: string; verificationStatus: string; listedAs: string };
-  lister: { name: string; email: string; kycStatus: string };
+  lister: { name: string; email: string; kycStatus: string; identityCleared: boolean };
   terms: { version: number; content: TermsContent } | null;
 };
 
@@ -284,7 +284,7 @@ export function AdminListings() {
       <ul className={styles.queue}>
         {rows.map((l) => {
           const blocked =
-            l.lister.kycStatus !== "VERIFIED"
+            !l.lister.identityCleared
               ? "The lister's identity isn't verified yet."
               : l.property.verificationStatus !== "VERIFIED"
                 ? "Verify the property documents first."
@@ -379,7 +379,39 @@ function SuspendBar({ onSuspend }: { onSuspend: (note: string) => Promise<boolea
   );
 }
 
-type AdminUser = { id: string; name: string; email: string; phone: string; userType: string; kycStatus: string; status: "ACTIVE" | "SUSPENDED"; roles: string[]; createdAt: string; emailVerified: boolean; phoneVerified: boolean };
+type AdminUser = { id: string; name: string; email: string; phone: string; userType: string; kycStatus: string; status: "ACTIVE" | "SUSPENDED"; roles: string[]; createdAt: string; emailVerified: boolean; phoneVerified: boolean; work: AdminWork | null; workDocuments: { certificate: PrivateFile[]; statusReport: PrivateFile[] } | null };
+type AdminWork = { status?: "EMPLOYED" | "SELF_EMPLOYED" | "RETIRED"; occupation?: string; employer?: string; branch?: string; address?: string; email?: string; emailVerified?: boolean; emailFree?: boolean };
+
+// What a renter told RENTrust about their work and how far it is checked. A work email on a free
+// provider (Gmail and the like) is accepted, so staff are shown it as a flag.
+function WorkSummary({ user }: { user: AdminUser }) {
+  const w = user.work;
+  if (!w?.status) return <span className={uiStyles.muted}>Not added</span>;
+  const docs = user.workDocuments;
+  return (
+    <div className={uiStyles.stack}>
+      <span>
+        {w.status === "EMPLOYED" ? "Employee" : w.status === "RETIRED" ? "Retired" : "Self-employed"}
+        {w.employer ? ` · ${w.employer}${w.branch ? `, ${w.branch}` : ""}` : ""}
+      </span>
+      {w.address && <span className={uiStyles.muted}>{w.address}</span>}
+      {w.status === "EMPLOYED" && w.email && (
+        <>
+          <span className={uiStyles.muted}>{w.email}</span>
+          <Status state={w.emailVerified ? "verified" : "open"} size="sm">{w.emailVerified ? "Work email confirmed" : "Work email not confirmed"}</Status>
+          {w.emailFree && <Status state="pending" size="sm">Free-provider email, not a company address</Status>}
+        </>
+      )}
+      {docs && (
+        <>
+          <PrivateFiles files={docs.certificate} base="" editable={false} max={0} addLabel="" hint="" onChange={() => {}} />
+          <PrivateFiles files={docs.statusReport} base="" editable={false} max={0} addLabel="" hint="" onChange={() => {}} />
+          {!docs.certificate.length || !docs.statusReport.length ? <Status state="open" size="sm">Business documents missing</Status> : null}
+        </>
+      )}
+    </div>
+  );
+}
 
 export function AdminUsers() {
   const [q, setQ] = useState("");
@@ -409,6 +441,7 @@ export function AdminUsers() {
               <th scope="col">Account</th>
               <th scope="col">Role</th>
               <th scope="col">Identity</th>
+              <th scope="col">Work</th>
               <th scope="col">Joined</th>
               <th scope="col" className={table.num}>Access</th>
             </tr>
@@ -422,6 +455,7 @@ export function AdminUsers() {
                 </td>
                 <td data-label="Role">{u.roles.map((r) => r.charAt(0) + r.slice(1).toLowerCase()).join(", ")}</td>
                 <td data-label="Identity">{kyc[u.kycStatus]}</td>
+                <td data-label="Work"><WorkSummary user={u} /></td>
                 <td data-label="Joined">{shortDate(u.createdAt)}</td>
                 <td data-label="Access" className={table.num}>
                   <div className={table.actions}>

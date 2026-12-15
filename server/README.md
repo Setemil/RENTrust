@@ -11,7 +11,7 @@ server/
 ├── routes.ts     Mounts every feature under /api/v1 (one line per feature)
 ├── features/     One folder per feature. This is where you'll work.
 │   ├── auth/           register, login, change password; loading and creating users
-│   ├── account/        email and phone codes, consents, identity or business check
+│   ├── account/        email and phone codes, consents, identity or business check, work details (workplace email code, business documents)
 │   ├── properties/     a landlord's or agent's own properties, listings and terms
 │   ├── marketplace/    what renters see: search, listing detail, accept terms, save
 │   ├── interests/      show interest, the introduction (character report), landlord's decision

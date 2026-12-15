@@ -77,4 +77,7 @@ export const whatsappConnected = whatsappMissing.length === 0;
 export const phoneCodesEnabled = smsConnected || whatsappConnected;
 export const dojahMissing = missing({ DOJAH_APP_ID: env.dojah.appId, DOJAH_SECRET_KEY: env.dojah.secretKey });
 export const dojahConnected = dojahMissing.length === 0;
+// Identity and business checks are paused ("coming soon") until IDENTITY_CHECKS=on. While paused,
+// nobody is asked for a NIN or CAC number and no gate waits on one (see shared/identity.ts).
+export const identityChecksEnabled = process.env.IDENTITY_CHECKS === "on";
 export const photosConnected = Boolean(env.cloudinary.cloudName && env.cloudinary.apiKey && env.cloudinary.apiSecret);

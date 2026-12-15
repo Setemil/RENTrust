@@ -1,4 +1,5 @@
 import type { Request, Response } from "express";
+import { identityCleared } from "../../shared/identity";
 import { audit } from "../../shared/audit";
 import { hasRole } from "../../shared/auth";
 import { prisma } from "../../shared/db";
@@ -176,7 +177,7 @@ export async function submit(req: Request, res: Response) {
   const property = await loadOwn(req);
   const listing = property.listing!;
   if (listing.status !== "DRAFT") throw conflict("This listing has already been submitted");
-  if (user.kycStatus !== "VERIFIED") throw badRequest("Your own identity check must be verified before you list");
+  if (!identityCleared(user)) throw badRequest("Your own identity check must be verified before you list");
   if (property.lat === null) throw badRequest("Pin the property's location first: stand at the property and use your phone's GPS.", "PIN_REQUIRED");
 
   const kind = property.listedAs === "AGENT" ? "MANDATE" : "OWNERSHIP";

@@ -74,9 +74,14 @@ function InterestGate({ listing, onChange }: { listing: Detail; onChange: () => 
   const [consent, setConsent] = useState(false);
   const [errors, setErrors] = useState<{ read?: string; consent?: string }>({});
 
+  const needsWork = Boolean(user?.roles.includes("SEEKER") && user.userType !== "ORG");
+  const work = useApi<{ missing: string[] }>(needsWork ? "/account/work" : null);
+
   if (!user) return null;
   const isRenter = user.roles.includes("SEEKER");
-  const verified = user.kycStatus === "VERIFIED";
+  const workDone = !needsWork || (work.data !== null && work.data.missing.length === 0);
+  const verified = user.identityCleared;
+  const identityPaused = verified && user.kycStatus !== "VERIFIED";
   const accepted = Boolean(listing.termsAcceptedAt);
   const open = listing.interest && !["REJECTED", "WITHDRAWN"].includes(listing.interest.status);
 
@@ -126,12 +131,13 @@ function InterestGate({ listing, onChange }: { listing: Detail; onChange: () => 
 
   const gate = [
     { label: "Signed in", done: true, note: "" },
-    { label: verified ? "Identity verified" : "Identity check", done: verified, note: verified ? "" : "Needed before you can show interest." },
+    ...(identityPaused ? [] : [{ label: verified ? "Identity verified" : "Identity check", done: verified, note: verified ? "" : "Needed before you can show interest." }]),
+    ...(needsWork ? [{ label: workDone ? "Work details complete" : "Work details", done: workDone, note: workDone ? "" : "Add your details on your profile: who will live there, and your work (confirm a workplace email, or upload business documents)." }] : []),
     { label: `Landlord's terms, version ${listing.terms?.version ?? "–"}`, done: accepted, note: accepted ? `Accepted ${shortDate(listing.termsAcceptedAt)}` : "Read them on this page, then accept below." },
   ];
 
   return (
-    <TitleBlock title="Show interest" meta={listing.interest ? "Try again" : "Three checks"}>
+    <TitleBlock title="Show interest" meta={listing.interest ? "Try again" : `${gate.length} checks`}>
       <div className={uiStyles.stack}>
         <ol className={styles.gate}>
           {gate.map((g) => (
@@ -148,6 +154,10 @@ function InterestGate({ listing, onChange }: { listing: Detail; onChange: () => 
           <Link to="/app" className={`${button.button} ${button.small}`}>
             Finish your identity check
           </Link>
+        ) : !workDone ? (
+          <Link to="/app/profile" className={`${button.button} ${button.small}`}>
+            Complete your work details
+          </Link>
         ) : !accepted ? (
           <div className={formStyles.form}>
             {accept.error && <p className={formStyles.alert} role="alert">{accept.error}</p>}
@@ -163,7 +173,7 @@ function InterestGate({ listing, onChange }: { listing: Detail; onChange: () => 
             {show.error && <p className={formStyles.alert} role="alert">{show.error}</p>}
             <TextAreaField label="Message to the landlord (optional)" name="message" rows={3} maxLength={1000} placeholder="When you'd like to move in, who will live there…" />
             <CheckField checked={consent} onChange={(e) => { setConsent(e.target.checked); setErrors({}); }} error={errors.consent}>
-              I agree to RENTrust introducing me to this landlord: my name, whether my identity is verified, and the work details on my{" "}
+              I agree to RENTrust introducing me to this landlord: my name, whether my identity is verified, my gender, marital status and work details from my{" "}
               <Link to="/app/profile">profile</Link>. Every time they open it is logged.
             </CheckField>
             <button type="submit" className={`${button.button} ${formStyles.submit}`} disabled={show.pending}>
@@ -191,6 +201,7 @@ export default function ListingDetail() {
     ...(p.type !== "OFFICE" ? [{ label: "Bedrooms", value: String(p.bedrooms) }] : []),
     { label: "Bathrooms", value: String(p.bathrooms) },
     ...(p.sizeSqm ? [{ label: "Size", value: `${p.sizeSqm} m²` }] : []),
+    ...(p.maxOccupants ? [{ label: "Maximum people", value: String(p.maxOccupants) }] : []),
     { label: "Finish", value: furnishingLabel[p.furnishing] },
     { label: "Available from", value: l.availableFrom ? shortDate(l.availableFrom) : "Now" },
     {

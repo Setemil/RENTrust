@@ -13,7 +13,7 @@ web
 
 ## Product Purpose
 
-RENTrust is a verified, account-gated rental marketplace run by RENTrust Nigeria Limited. Everyone in the deal is checked: renters (KYC/KYB), landlords and agents (identity plus ownership or mandate), and each property separately. The platform carries a rental from search through landlord approval, a supervised inspection, a lawyer-reviewed agreement and licensed payment settlement, then on into rent management.
+RENTrust is a verified, account-gated rental marketplace run by RENTrust Tech Ltd. Everyone in the deal is checked: renters (KYC/KYB), landlords and agents (identity plus ownership or mandate), and each property separately. The platform carries a rental from search through landlord approval, a supervised inspection, a lawyer-reviewed agreement and licensed payment settlement, then on into rent management.
 
 Success: a renter finds and secures a place without being scammed; a landlord fills a property with a tenant they had the chance to assess, and gets paid on schedule.
 

@@ -8,7 +8,7 @@ export default function Footer() {
       <div className={styles.inner}>
         <Logo tagline />
         <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
-        <p className={styles.legal}>© {new Date().getFullYear()} RENTrust Nigeria Limited</p>
+        <p className={styles.legal}>© {new Date().getFullYear()} RENTrust Tech Ltd</p>
       </div>
     </footer>
   );

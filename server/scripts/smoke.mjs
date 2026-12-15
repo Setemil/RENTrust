@@ -80,7 +80,7 @@ r=await call('/account/verification',{method:'POST',token:org,body:{...KYB,rcNum
 r=await call('/account/verification',{method:'POST',token:org,body:KYB}); ok('CAC name matches: verified at once',r.status===201&&r.data.status==='APPROVED',r);
 ok('CAC lookup request',dojah.at(-1).path==='/api/v1/kyc/cac/basic'&&dojah.at(-1).query.rc_number==='1261103'&&dojah.at(-1).query.company_type==='COMPANY',dojah.at(-1));
 // landlord property journey
-const prop={property:{type:'RESIDENTIAL',title:'Smoke flat',state:'Lagos',lga:'Ikeja',area:'GRA',address:'1 Smoke St',bedrooms:2,bathrooms:1,furnishing:'UNFURNISHED',amenities:['Water']},listing:{rentAmount:1500000,rentPeriod:'YEAR',otherCharges:[{label:'Legal',amount:1000}]},terms:{permittedUse:'Residential',pets:'ASK',smoking:'NOT_ALLOWED',paymentFrequency:'YEARLY',additional:['Be nice']}};
+const prop={property:{type:'RESIDENTIAL',title:'Smoke flat',state:'Lagos',lga:'Ikeja',area:'GRA',address:'1 Smoke St',bedrooms:2,maxOccupants:3,bathrooms:1,furnishing:'UNFURNISHED',amenities:['Water']},listing:{rentAmount:1500000,rentPeriod:'YEAR',otherCharges:[{label:'Legal',amount:1000}]},terms:{permittedUse:'Residential',pets:'ASK',smoking:'NOT_ALLOWED',paymentFrequency:'YEARLY',additional:['Be nice']}};
 r=await call('/properties',{method:'POST',token:landlord,body:prop}); ok('create property',r.status===201&&r.data.property.listing.status==='DRAFT'&&r.data.property.listing.ref.startsWith('RT-'),r);
 const pid=r.data.property.id, lid=r.data.property.listing.id;
 r=await call('/properties/'+pid,{method:'PATCH',token:landlord,body:{...prop,property:{...prop.property,title:'Smoke flat 2'}}}); ok('update property',r.status===200&&r.data.property.title==='Smoke flat 2',r);
@@ -133,8 +133,25 @@ r=await call('/interests',{method:'POST',token:nu,body:{listingId:lid,consentCha
 r=await call('/listings/'+lid,{token:nu}); const tid=r.data.listing.terms.id;
 r=await call('/listings/'+lid+'/terms/accept',{method:'POST',token:nu,body:{termsId:tid}}); ok('accept terms',r.status===200&&r.data.version===2,r);
 r=await call('/interests',{method:'POST',token:landlord,body:{listingId:lid,consentCharacterReport:true}}); ok('landlord cannot show interest',r.status===403,r);
-r=await call('/account/work',{method:'PUT',token:nu,body:{branch:'Ikeja'}}); ok('branch needs an employer',r.status===400,r);
-r=await call('/account/work',{method:'PUT',token:nu,body:{occupation:'accountant',employer:'Smoke Holdings',branch:'Ikeja'}}); ok('save work details',r.status===200&&r.data.work.employer==='Smoke Holdings',r);
+r=await call('/interests',{method:'POST',token:nu,body:{listingId:lid,consentCharacterReport:true}}); ok('interest needs work details',r.status===403&&r.data.error.code==='WORK_DETAILS_REQUIRED'&&/gender/.test(r.data.error.message),r);
+const ME={firstName:'Sam',lastName:'Smoke',gender:'MALE',maritalStatus:'MARRIED',householdSize:2};
+r=await call('/account/work',{method:'PUT',token:nu,body:{status:'EMPLOYED',branch:'Ikeja',...ME}}); ok('branch needs an employer',r.status===400,r);
+r=await call('/account/work',{method:'PUT',token:nu,body:{status:'EMPLOYED',occupation:'accountant',employer:'Smoke Holdings',branch:'Ikeja',address:'5 Allen Ave, Ikeja',email:'sam@gmail.com',...ME,householdSize:undefined}}); ok('work needs the household size',r.status===400,r);
+r=await call('/account/work',{method:'PUT',token:nu,body:{status:'EMPLOYED',occupation:'accountant',employer:'Smoke Holdings',branch:'Ikeja',address:'5 Allen Ave, Ikeja',email:'not-an-email',...ME}}); ok('work email must be an email',r.status===400,r);
+r=await call('/account/work',{method:'PUT',token:nu,body:{status:'EMPLOYED',occupation:'accountant',employer:'Smoke Holdings',branch:'Ikeja',address:'5 Allen Ave, Ikeja',email:'Sam@Gmail.com',...ME}}); ok('save work details, free-provider email accepted with a flag',r.status===200&&r.data.work.employer==='Smoke Holdings'&&r.data.work.email==='sam@gmail.com'&&r.data.work.emailFree===true&&r.data.work.emailVerified===false,r);
+r=await call('/interests',{method:'POST',token:nu,body:{listingId:lid,consentCharacterReport:true}}); ok('interest needs a confirmed work email',r.status===403&&/confirmed work email/.test(r.data.error.message),r);
+r=await call('/account/work/email/verify',{method:'POST',token:nu,body:{code:'000000'}}); ok('work email code needed first',r.status===400,r);
+r=await call('/account/work/email/send',{method:'POST',token:nu}); const wcode=r.data.testCode; ok('work email code sent',r.status===200&&r.data.sentTo==='sam@gmail.com'&&/^\d{6}$/.test(wcode),r);
+r=await call('/account/work/email/verify',{method:'POST',token:nu,body:{code:wcode==='111111'?'222222':'111111'}}); ok('wrong work email code 400',r.status===400,r);
+r=await call('/account/work/email/verify',{method:'POST',token:nu,body:{code:wcode}}); ok('work email confirmed',r.status===200&&r.data.emailVerified===true,r);
+r=await call('/account/work',{token:nu}); ok('work view: complete',r.data.work.emailVerified===true&&r.data.missing.length===0,r);
+r=await call('/admin/users?q='+encodeURIComponent(email),{token:admin}); ok('staff see the work email flag',r.data.users[0]?.work?.emailFree===true&&r.data.users[0].work.emailVerified===true,r.data.users?.[0]?.work);
+r=await call('/account/work/documents/certificate/upload',{method:'POST',token:nu}); ok('business document signature goes to the renter folder',r.status===200&&r.data.fields.folder.startsWith('rentrust/private/work-certificates/'),r);
+r=await call('/account/work/documents/passport',{method:'POST',token:nu,body:{}}); ok('unknown document kind 400',r.status===400,r);
+r=await call('/listings/'+lid,{token:nu}); ok('listing shows the maximum number of people',r.data.listing.property.maxOccupants===3,r.data.listing?.property);
+r=await call('/account/work',{method:'PUT',token:nu,body:{status:'EMPLOYED',occupation:'accountant',employer:'Smoke Holdings',branch:'Ikeja',address:'5 Allen Ave, Ikeja',email:'sam@gmail.com',...ME,householdSize:4}});
+r=await call('/interests',{method:'POST',token:nu,body:{listingId:lid,consentCharacterReport:true}}); ok('household over the maximum is refused',r.status===403&&r.data.error.code==='TOO_MANY_OCCUPANTS',r);
+r=await call('/account/work',{method:'PUT',token:nu,body:{status:'EMPLOYED',occupation:'accountant',employer:'Smoke Holdings',branch:'Ikeja',address:'5 Allen Ave, Ikeja',email:'sam@gmail.com',...ME}}); ok('same email keeps its confirmation',r.data.work.emailVerified===true,r);
 r=await call('/interests',{method:'POST',token:nu,body:{listingId:lid,consentCharacterReport:true,message:'Hi'}}); ok('show interest: introduction sent at once',r.status===201&&r.data.interest.status==='REPORT_READY',r);
 const iid=r.data.interest.id;
 r=await call('/interests',{method:'POST',token:nu,body:{listingId:lid,consentCharacterReport:true}}); ok('duplicate interest 409',r.status===409,r);
@@ -144,13 +161,28 @@ r=await call('/interests/'+iid+'/report',{token:nu}); ok('report hidden from the
 r=await call('/interests/'+iid,{token:renter}); ok('interest hidden from other renter',r.status===403,r);
 r=await call('/interests/'+iid+'/report',{token:landlord}); ok('landlord opens report',r.status===200&&r.data.report.payload.name==='Sam Smoke'&&r.data.accessLog.length===1,r);
 const intro=r.data.report?.payload.introduction??'';
-ok('introduction names the renter, their work and the home',intro.startsWith('Sam Smoke (identity verified), who works as an accountant at the Ikeja branch of Smoke Holdings, has shown interest in your ')&&r.data.report.payload.workSelfDeclared===true,intro);
+ok('introduction names the renter, their details, work and the home',intro.startsWith('Sam Smoke (identity verified), a married man, who works as an accountant at the Ikeja branch of Smoke Holdings, has shown interest in your 2-bedroom home in GRA for a household of 2.')&&r.data.report.payload.householdSize===2&&r.data.report.payload.maritalStatus==='MARRIED'&&r.data.report.payload.workEmailConfirmed===false,intro);
 r=await call('/interests/received',{token:landlord}); ok('received list',r.data.interests.some(x=>x.id===iid&&x.status==='AWAITING_DECISION'),r);
 const [a,w]=await Promise.all([call('/interests/'+iid+'/decision',{method:'PATCH',token:landlord,body:{decision:'REJECT',reason:'internal reason'}}),call('/interests/'+iid+'/withdraw',{method:'POST',token:nu})]);
 ok('race: exactly one wins',[a.status,w.status].sort().join()==='200,409',[a,w]);
 r=await call('/interests/'+iid,{token:nu}); ok('renter view hides reason, has timeline',r.data.view==='seeker'&&!('decisionReason' in r.data.interest)&&r.data.interest.history.length===7&&r.data.interest.history[0].status==='INITIATED',r);
 ok('renter sees their own introduction',r.data.interest.introduction===intro,r.data.interest);
 r=await call('/interests/mine',{token:nu}); ok('my interests',r.data.interests.length===1,r);
+// self-employed renter: business certificate and status report instead of a work email
+r=await call('/auth/me',{token:nu}); const nuId=r.data.user.id;
+r=await call('/account/work',{method:'PUT',token:nu,body:{status:'SELF_EMPLOYED',occupation:'tailor',employer:'Sam Stitches',address:'3 Market Rd, Yaba',...ME}}); ok('self-employed work saved without a work email',r.status===200&&r.data.work.email===undefined,r);
+r=await call('/account/work',{method:'PUT',token:nu,body:{status:'RETIRED',occupation:'ignored',employer:'ignored',...ME}}); ok('retired needs no work details',r.status===200&&Object.keys(r.data.work).join()==='status',r);
+r=await call('/account/work',{token:nu}); ok('retired is complete',r.data.missing.length===0,r.data);
+r=await call('/account/work',{method:'PUT',token:nu,body:{status:'SELF_EMPLOYED',occupation:'tailor',employer:'Sam Stitches',address:'3 Market Rd, Yaba',...ME}});
+r=await call('/account/work',{token:nu}); ok('self-employed needs both documents',r.data.missing.join()==='business certificate,status report',r.data);
+const wdoc=(kind,name)=>{const id=`rentrust/private/${kind}/${nuId}/${name}`;return {publicId:id,version:1700000000,signature:docSign(id,1700000000),format:'pdf',name:name+'.pdf'};};
+r=await call('/account/work/documents/certificate',{method:'POST',token:nu,body:{...wdoc('work-certificates','cert'),signature:'0'.repeat(40)}}); ok('forged business document refused',r.status===400,r);
+r=await call('/account/work/documents/certificate',{method:'POST',token:nu,body:wdoc('work-certificates','cert')}); ok('business certificate added',r.status===200&&r.data.documents.length===1&&r.data.documents[0].url.includes('expires_at='),r);
+r=await call('/account/work/documents/status-report',{method:'POST',token:nu,body:wdoc('work-certificates','wrongfolder')}); ok('document must be in its own folder',r.status===400,r);
+r=await call('/account/work/documents/status-report',{method:'POST',token:nu,body:wdoc('work-status-reports','status')}); ok('status report added',r.status===200&&r.data.documents.length===1,r);
+r=await call('/account/work',{token:nu}); ok('self-employed work complete',r.data.missing.length===0&&r.data.documents.certificate.length===1&&r.data.documents.statusReport.length===1,r.data);
+r=await call('/admin/users?q='+encodeURIComponent(email),{token:admin}); ok('staff open the business documents',r.data.users[0]?.workDocuments?.certificate.length===1&&r.data.users[0].workDocuments.statusReport.length===1,r.data.users?.[0]?.workDocuments);
+r=await call('/account/work/documents/certificate/'+(await call('/account/work',{token:nu})).data.documents.certificate[0].id,{method:'DELETE',token:nu}); ok('business document removed',r.status===200&&r.data.documents.length===0,r);
 r=await call('/notifications',{token:landlord}); ok('landlord notifications',r.status===200&&r.data.unread>0&&r.data.notifications.some(n=>n.event==='interest.new'&&n.body.startsWith('Sam Smoke (identity verified)')&&n.alsoSent.length===1),r);
 const nid=r.data.notifications[0].id;
 r=await call('/notifications/'+nid+'/read',{method:'POST',token:landlord}); r=await call('/notifications/read-all',{method:'POST',token:landlord}); r=await call('/notifications/unread-count',{token:landlord}); ok('mark read',r.data.unread===0,r);
@@ -321,6 +353,21 @@ fakeTermii.close(); fakeDojah.close();
   await call2('/account/consents',{method:'POST',token:t,body:{kinds:['TERMS_OF_SERVICE','PRIVACY_POLICY']}});
   r=await call2('/account/verification',{method:'POST',token:t,body:{nin:'70123456789',dateOfBirth:'1990-05-01',selfie:SELFIE}}); ok('identity check without a confirmed phone, to admin review',r.status===201&&r.data.status==='PENDING',r);
   second.kill();
+}
+// A third server with identity checks paused (the default): no NIN is asked, and no gate waits on it.
+{
+  const port=5095, B3=`http://localhost:${port}/api/v1`;
+  const env={...process.env,PORT:String(port),IDENTITY_CHECKS:''};
+  const third=spawn('npx',['tsx','index.ts'],{env,stdio:'ignore'});
+  for(let i=0;i<60;i++){ if(await fetch(B3+'/health').then(x=>x.ok,()=>false)) break; await new Promise(x=>setTimeout(x,300)); }
+  const call3=(path,o={})=>call(path,o,B3);
+  const t=(await call3('/auth/register',{method:'POST',body:{email:'paused'+Date.now()+'@example.test',phone:'0805'+String(Date.now()).slice(-7),password:'password123',role:'SEEKER',profile:{firstName:'Pat',lastName:'Paused'}}})).data.token;
+  r=await call3('/account/status',{token:t}); ok('paused: identity checks coming soon',r.data.identityChecks==='coming_soon',r.data);
+  r=await call3('/account/verification',{method:'POST',token:t,body:{nin:'70123456789',dateOfBirth:'1990-05-01',selfie:SELFIE}}); ok('paused: identity check refused as coming soon',r.status===409&&r.data.error.code==='IDENTITY_CHECKS_COMING_SOON',r);
+  r=await call3('/auth/me',{token:t}); ok('paused: account clears the identity gate unverified',r.data.user.identityCleared===true&&r.data.user.kycStatus==='NOT_STARTED',r.data.user);
+  r=await call3('/listings/'+lid,{token:t}); ok('paused: full address shown',r.data.listing?.property.address==='1 Smoke St',r.data.listing?.property);
+  r=await call3('/interests',{method:'POST',token:t,body:{listingId:lid,consentCharacterReport:true}}); ok('paused: interest waits on work details, not identity',r.status===403&&r.data.error.code==='WORK_DETAILS_REQUIRED',r);
+  third.kill();
 }
 // the server log (smoke.sh saves it to SERVER_LOG)
 if(process.env.SERVER_LOG){

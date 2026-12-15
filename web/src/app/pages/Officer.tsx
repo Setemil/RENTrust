@@ -43,7 +43,7 @@ export default function Officer() {
       </Page>
     );
   }
-  if (canApply && user!.kycStatus !== "VERIFIED") {
+  if (canApply && !user!.identityCleared) {
     return (
       <Page title={title} intro={intro}>
         <Empty title="Verify your identity first" action={<Link to="/app" className={`${button.button} ${button.small}`}>Go to your checks</Link>}>

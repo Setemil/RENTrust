@@ -224,4 +224,4 @@ Before launch, RENTrust's legal team needs to validate the character-report data
 
 ---
 
-© RENTrust Nigeria Limited
+© RENTrust Tech Ltd
