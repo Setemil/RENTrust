@@ -130,7 +130,7 @@ cd server
 cp .env.example .env   # then set DATABASE_URL and JWT_SECRET
 npm install            # also generates the Prisma client
 npm run db:migrate     # apply migrations
-npm run db:seed        # roles, test accounts and test listings
+npm run db:seed        # roles, test accounts, listings, interests and inspections
 npm run dev            # http://localhost:5050
 ```
 
@@ -142,16 +142,18 @@ The server, web app and database run on Railway. Follow [`docs/deploy-railway.md
 
 ### Testing the MVP
 
-Every seeded account uses the password `rentrust-test`.
+Every seeded account uses the password `rentrust-test` locally (on staging, the `SEED_PASSWORD` you set). The seed creates 28 accounts with listings, interests and inspections at every stage; [`docs/testing/seeded-accounts.md`](docs/testing/seeded-accounts.md) lists them all and what each is set up to try. The main ones:
 
 | Account | Use it to |
 | --- | --- |
-| `renter@rentrust.test` | Browse, accept a landlord's terms, show interest, follow progress |
+| `renter@rentrust.test` | Browse, accept a landlord's terms, show interest, follow progress (starts with no interests) |
 | `company@rentrust.test` | The same, as an organisation (KYB) |
 | `newrenter@rentrust.test` | See the experience while an identity check is still in review |
 | `landlord@rentrust.test` | Manage listings (one is waiting for review), read renters' introductions, approve or reject |
 | `agent@rentrust.test` | List as an agent (mandate instead of ownership) |
-| `admin@rentrust.test` | Approve identity checks, property documents and listings; see users, interests and the audit log |
+| `kunle.landlord@rentrust.test` | An unopened introduction, a rejected listing to resubmit, a paused one to resume |
+| `officer@rentrust.test`, `grace.officer@rentrust.test` | Approved inspection officers with visits assigned, confirmed and in progress |
+| `admin@rentrust.test` | Approve identity checks, property documents, listings and officers; assign inspections; see users, interests and the audit log |
 
 A full loop:
 

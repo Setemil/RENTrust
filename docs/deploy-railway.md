@@ -93,6 +93,8 @@ Inside that shell, run:
 ALLOW_SEED=true npx prisma db seed
 ```
 
+It is safe to run again: it only adds what is missing. [`docs/testing/seeded-accounts.md`](testing/seeded-accounts.md) lists the accounts it creates.
+
 The seed refuses to run without `ALLOW_SEED=true`, because Railway sets `NODE_ENV=production` in every environment. Never run the seed on a database real people use: it adds test accounts that anyone who knows the password can sign in to.
 
 ## 5. Check the whole loop

@@ -369,6 +369,42 @@ fakeTermii.close(); fakeDojah.close();
   r=await call3('/interests',{method:'POST',token:t,body:{listingId:lid,consentCharacterReport:true}}); ok('paused: interest waits on work details, not identity',r.status===403&&r.data.error.code==='WORK_DETAILS_REQUIRED',r);
   third.kill();
 }
+// the seeded test stories (prisma/seedData.ts): each account is where docs/testing/seeded-accounts.md
+// says, and the next step of each story works through the API. Its own server, so these calls
+// don't count against the main server's rate limit.
+{
+  const port=5094, B4=`http://localhost:${port}/api/v1`;
+  const fourth=spawn('npx',['tsx','index.ts'],{env:{...process.env,PORT:String(port)},stdio:'ignore'});
+  for(let i=0;i<60;i++){ if(await fetch(B4+'/health').then(x=>x.ok,()=>false)) break; await new Promise(x=>setTimeout(x,300)); }
+  const at=(path,o={})=>call(path,o,B4);
+  const signIn=async e=>(await at('/auth/login',{method:'POST',body:{email:e,password:'rentrust-test'}})).data.token;
+  const as=async e=>signIn(e+'@rentrust.test');
+  const [kunle,grace,olumide,amaka,tunde,kemi]=await Promise.all(['kunle.landlord','grace.officer','officer','amaka.renter','tunde.renter','kemi.renter'].map(as));
+  ok('seed: story accounts sign in',kunle&&grace&&olumide&&amaka&&tunde&&kemi);
+  r=await at('/auth/login',{method:'POST',body:{email:'dayo.renter@rentrust.test',password:'rentrust-test'}}); ok('seed: suspended account is refused',r.status===403&&r.data.error.code==='ACCOUNT_SUSPENDED',r);
+  r=await at('/auth/me',{token:kemi}); ok('seed: sent-back identity check',r.data.user.kycStatus==='REJECTED',r.data.user);
+  r=await at('/interests/received',{token:kunle}); const fresh=r.data.interests?.find(i=>i.status==='REPORT_READY');
+  ok('seed: landlord has an unopened introduction',fresh?.seeker.name==='Fatima Bello'&&r.data.interests.some(i=>i.status==='REJECTED'),r.data);
+  r=await at('/interests/'+fresh?.id+'/report',{token:kunle}); ok('seed: the introduction reads like a real one',r.data.report?.payload.introduction.startsWith('Fatima Bello (identity verified), a married woman, who works as a teacher at Sunrise Test School (workplace email confirmed)'),r.data.report?.payload);
+  r=await at('/interests/'+fresh?.id+'/decision',{method:'PATCH',token:kunle,body:{decision:'APPROVE'}}); ok('seed: landlord can decide on it',r.data.interest?.status==='APPROVED',r);
+  r=await at('/inspections',{token:grace}); const gi=r.data.inspections??[];
+  ok('seed: officer has visits at several stages',['ASSIGNED','CONFIRMED','NO_SHOW'].every(s=>gi.some(i=>i.status===s&&i.viewer==='officer')),gi.map(i=>i.status));
+  r=await at('/inspections/'+gi.find(i=>i.status==='ASSIGNED')?.id+'/confirm',{method:'POST',token:grace}); ok('seed: officer confirms the assigned visit',r.data.inspection?.status==='CONFIRMED',r);
+  const ikoyi=gi.find(i=>i.status==='CONFIRMED'&&i.property.title.includes('Ikoyi'));
+  r=await at('/inspections/'+ikoyi?.id+'/check-in',{method:'POST',token:grace,body:{lat:6.4523,lng:3.4353,accuracy:10}}); ok('seed: officer checks in at the seeded pin',r.data.inspection?.checkIn.matched===true,r);
+  r=await at('/inspections',{token:olumide}); ok('seed: mainland officer has a visit in progress and reports filed',r.data.inspections.some(i=>i.status==='IN_PROGRESS')&&r.data.inspections.filter(i=>i.status==='COMPLETED').length===2,r.data.inspections?.map(i=>i.status));
+  r=await at('/inspections',{token:amaka}); const done=r.data.inspections?.[0];
+  ok('seed: renter reads a finished report with its full history',done?.outcome==='MINOR_ISSUES'&&done.checklist.find(c=>c.key==='water').result==='ISSUE'&&done.history.map(h=>h.status).join()==='REQUESTED,ASSIGNED,CONFIRMED,IN_PROGRESS,COMPLETED',done);
+  r=await at('/interests/mine',{token:tunde}); const ajah=r.data.interests?.find(i=>i.status==='APPROVED');
+  const day=864e5, slot=d=>new Date(Date.now()+d*day).toISOString();
+  r=await at('/inspections',{method:'POST',token:tunde,body:{interestId:ajah?.id,slots:[slot(2),slot(3)]}}); ok('seed: renter asks again after a no-show',r.status===201,r);
+  r=await at('/admin/overview',{token:admin}); ok('seed: every staff queue has work',['peopleChecks','propertyChecks','listings','awaiting','officers','inspections'].every(k=>r.data[k]>=1)&&r.data.users>=28,r.data);
+  r=await at('/admin/listings?status=SUSPENDED',{token:admin}); ok('seed: suspended listing keeps its note',r.data.listings.some(l=>l.property.title==='Room and parlour in Mushin'&&l.reviewNote),r.data);
+  r=await at('/admin/listings',{token:admin}); const ready=r.data.listings.find(l=>l.property.title==='Self-contained studio near UNILAG');
+  r=await at('/admin/listings/'+ready?.id,{method:'PATCH',token:admin,body:{action:'APPROVE'}}); ok('seed: a listing with checked documents can be approved',r.status===200,r);
+  r=await at('/admin/audit?entityType=OfficerApplication',{token:admin}); ok('seed: seeded audit rows name the seed',r.data.entries.some(e=>e.action==='officer.revoked'&&e.requestId.startsWith('seed-')),r.data.entries?.slice(0,3));
+  fourth.kill();
+}
 // the server log (smoke.sh saves it to SERVER_LOG)
 if(process.env.SERVER_LOG){
   const logText=readFileSync(process.env.SERVER_LOG,'utf8');
