@@ -28,7 +28,8 @@ async function sendOne(row: { id: string; title: string; body: string; link: str
       subject: row.title,
       heading: row.title,
       lines: [row.body],
-      button: { label: "Open RENTrust", url: env.clientUrl + (row.link ?? "/app") },
+      // Links to the staff site are stored whole; the rest are paths in the main site.
+      button: { label: "Open RENTrust", url: row.link?.startsWith("http") ? row.link : env.clientUrl + (row.link ?? "/app") },
     });
     await prisma.notification.update({ where: { id: row.id }, data: { status: "SENT", sentAt: new Date(), attempts: row.attempts + 1 } });
   } catch (err) {

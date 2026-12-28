@@ -1,0 +1,56 @@
+.files {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+/* A ruled schedule: the heavy pen on top, hairlines between files. */
+.list {
+  border-top: var(--pen-heavy) solid var(--navy);
+}
+
+.list li {
+  display: grid;
+  grid-template-columns: 2.75rem minmax(0, 1fr) auto;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+/* The file type, lettered in a square drawing cell. */
+.kind {
+  display: grid;
+  place-items: center;
+  height: 2.25rem;
+  border: 1px solid var(--navy);
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.name {
+  display: grid;
+  min-width: 0;
+  font-size: var(--text-sm);
+}
+
+.name a {
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.error {
+  color: var(--error);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}

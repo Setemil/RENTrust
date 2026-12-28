@@ -1,4 +1,5 @@
-import { WAITLIST_ID, landlords } from "../content";
+import { Link } from "react-router";
+import { landlords } from "../content";
 import button from "../components/Button.module.css";
 import Sheet, { type SheetInfo } from "../components/Sheet";
 import styles from "./Landlords.module.css";
@@ -14,9 +15,9 @@ export default function Landlords({ sheet }: { sheet: SheetInfo }) {
           </div>
         ))}
       </dl>
-      <a href={`#${WAITLIST_ID}`} className={`${button.button} ${button.outline}`}>
-        Join the waitlist as a landlord
-      </a>
+      <Link to="/signup?as=landlord" className={`${button.button} ${button.outline}`}>
+        Sign up as a landlord
+      </Link>
     </Sheet>
   );
 }

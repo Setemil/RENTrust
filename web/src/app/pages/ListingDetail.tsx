@@ -8,7 +8,7 @@ import { furnishingLabel, interestStatusLabel, money, periodLabel, rent, shortDa
 import { Gallery } from "../Photos";
 import PlotMark from "../PlotMark";
 import type { ListingDetail as Detail, SeekerInterest, TermsContent } from "../types";
-import { ErrorNote, Loading, Page, Schedule, Section, Status, TestNote, uiStyles } from "../ui";
+import { ErrorNote, Loading, Page, Schedule, Section, Status, uiStyles } from "../ui";
 import { useAction, useApi } from "../useApi";
 import styles from "./ListingDetail.module.css";
 
@@ -74,9 +74,14 @@ function InterestGate({ listing, onChange }: { listing: Detail; onChange: () => 
   const [consent, setConsent] = useState(false);
   const [errors, setErrors] = useState<{ read?: string; consent?: string }>({});
 
+  const needsWork = Boolean(user?.roles.includes("SEEKER") && user.userType !== "ORG");
+  const work = useApi<{ missing: string[] }>(needsWork ? "/account/work" : null);
+
   if (!user) return null;
   const isRenter = user.roles.includes("SEEKER");
-  const verified = user.kycStatus === "VERIFIED";
+  const workDone = !needsWork || (work.data !== null && work.data.missing.length === 0);
+  const verified = user.identityCleared;
+  const identityPaused = verified && user.kycStatus !== "VERIFIED";
   const accepted = Boolean(listing.termsAcceptedAt);
   const open = listing.interest && !["REJECTED", "WITHDRAWN"].includes(listing.interest.status);
 
@@ -95,7 +100,7 @@ function InterestGate({ listing, onChange }: { listing: Detail; onChange: () => 
         <div className={uiStyles.stack}>
           <Status state={approved ? "verified" : "pending"}>{interestStatusLabel[listing.interest.status]}</Status>
           <p className={uiStyles.small}>
-            You accepted version {listing.interest.termsVersion} of the landlord's terms. {approved ? "The landlord approved your interest." : "The landlord decides after reviewing your character report."}
+            You accepted version {listing.interest.termsVersion} of the landlord's terms. {approved ? "The landlord approved your interest." : "The landlord decides after reading your introduction."}
           </p>
           <Link to={`/app/interests/${listing.interest.id}`} className={`${button.button} ${button.small}`}>
             See progress
@@ -113,7 +118,7 @@ function InterestGate({ listing, onChange }: { listing: Detail; onChange: () => 
 
   async function handleShow(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!consent) return setErrors({ consent: "The landlord needs the report to assess your interest." });
+    if (!consent) return setErrors({ consent: "The landlord needs your introduction to assess your interest." });
     setErrors({});
     const message = String(new FormData(event.currentTarget).get("message") ?? "").trim();
     const result = await show.run<{ interest: SeekerInterest }>("/interests", "POST", {
@@ -126,12 +131,13 @@ function InterestGate({ listing, onChange }: { listing: Detail; onChange: () => 
 
   const gate = [
     { label: "Signed in", done: true, note: "" },
-    { label: verified ? "Identity verified" : "Identity check", done: verified, note: verified ? "" : "Needed before you can show interest." },
+    ...(identityPaused ? [] : [{ label: verified ? "Identity verified" : "Identity check", done: verified, note: verified ? "" : "Needed before you can show interest." }]),
+    ...(needsWork ? [{ label: workDone ? "Work details complete" : "Work details", done: workDone, note: workDone ? "" : "Add your details on your profile: who will live there, and your work (confirm a workplace email, or upload business documents)." }] : []),
     { label: `Landlord's terms, version ${listing.terms?.version ?? "–"}`, done: accepted, note: accepted ? `Accepted ${shortDate(listing.termsAcceptedAt)}` : "Read them on this page, then accept below." },
   ];
 
   return (
-    <TitleBlock title="Show interest" meta={listing.interest ? "Try again" : "Three checks"}>
+    <TitleBlock title="Show interest" meta={listing.interest ? "Try again" : `${gate.length} checks`}>
       <div className={uiStyles.stack}>
         <ol className={styles.gate}>
           {gate.map((g) => (
@@ -148,6 +154,10 @@ function InterestGate({ listing, onChange }: { listing: Detail; onChange: () => 
           <Link to="/app" className={`${button.button} ${button.small}`}>
             Finish your identity check
           </Link>
+        ) : !workDone ? (
+          <Link to="/app/profile" className={`${button.button} ${button.small}`}>
+            Complete your work details
+          </Link>
         ) : !accepted ? (
           <div className={formStyles.form}>
             {accept.error && <p className={formStyles.alert} role="alert">{accept.error}</p>}
@@ -163,10 +173,9 @@ function InterestGate({ listing, onChange }: { listing: Detail; onChange: () => 
             {show.error && <p className={formStyles.alert} role="alert">{show.error}</p>}
             <TextAreaField label="Message to the landlord (optional)" name="message" rows={3} maxLength={1000} placeholder="When you'd like to move in, who will live there…" />
             <CheckField checked={consent} onChange={(e) => { setConsent(e.target.checked); setErrors({}); }} error={errors.consent}>
-              I agree to RENTrust requesting a character report about me for this landlord. They see only what they need to decide, and every
-              time they open it is logged.
+              I agree to RENTrust introducing me to this landlord: my name, whether my identity is verified, my gender, marital status and work details from my{" "}
+              <Link to="/app/profile">profile</Link>. Every time they open it is logged.
             </CheckField>
-            <TestNote>The report comes from a simulated provider using only your RENTrust account details.</TestNote>
             <button type="submit" className={`${button.button} ${formStyles.submit}`} disabled={show.pending}>
               {show.pending ? "Sending…" : "Show interest"}
             </button>
@@ -192,6 +201,7 @@ export default function ListingDetail() {
     ...(p.type !== "OFFICE" ? [{ label: "Bedrooms", value: String(p.bedrooms) }] : []),
     { label: "Bathrooms", value: String(p.bathrooms) },
     ...(p.sizeSqm ? [{ label: "Size", value: `${p.sizeSqm} m²` }] : []),
+    ...(p.maxOccupants ? [{ label: "Maximum people", value: String(p.maxOccupants) }] : []),
     { label: "Finish", value: furnishingLabel[p.furnishing] },
     { label: "Available from", value: l.availableFrom ? shortDate(l.availableFrom) : "Now" },
     {
@@ -216,6 +226,18 @@ export default function ListingDetail() {
               <div>
                 <dt>Listing</dt>
                 <dd>{l.ref}</dd>
+              </div>
+              <div>
+                <dt>Property code</dt>
+                <dd>{p.code}</dd>
+              </div>
+              <div>
+                <dt>Location</dt>
+                <dd>
+                  <Status state={p.location.confirmedAt ? "verified" : p.location.pinned ? "pending" : "open"} size="sm">
+                    {p.location.confirmedAt ? `Confirmed on site ${shortDate(p.location.confirmedAt)}` : p.location.pinned ? "Pinned by the lister at the property" : "Not pinned yet"}
+                  </Status>
+                </dd>
               </div>
               <div>
                 <dt>Property documents</dt>

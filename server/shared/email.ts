@@ -43,7 +43,7 @@ function html({ heading, lines, code, button }: Email) {
 <h1 style="${FONT}margin:0 0 16px;font-size:22px;line-height:1.3;color:${NAVY}">${escape(heading)}</h1>
 ${paragraphs}${codeBlock}${buttonBlock}
 </td></tr>
-<tr><td style="padding:16px 28px;border-top:1px solid #c7d0d8"><p style="${FONT}margin:0;font-size:13px;line-height:1.5;color:${SOFT}">RENTrust Nigeria Limited. You're getting this because of your RENTrust account. If you didn't expect it, you can ignore it.</p></td></tr>
+<tr><td style="padding:16px 28px;border-top:1px solid #c7d0d8"><p style="${FONT}margin:0;font-size:13px;line-height:1.5;color:${SOFT}">RENTrust Tech Ltd. You're getting this because of your RENTrust account. If you didn't expect it, you can ignore it.</p></td></tr>
 </table></body></html>`;
 }
 

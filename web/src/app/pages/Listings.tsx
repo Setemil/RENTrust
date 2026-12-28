@@ -86,13 +86,13 @@ export default function Listings({ savedOnly = false }: { savedOnly?: boolean })
   const setSaved = (id: string, saved: boolean) =>
     setData((d) => d && { listings: d.listings.map((l) => (l.id === id ? { ...l, saved } : l)).filter((l) => !savedOnly || l.saved) });
 
-  const verified = user?.kycStatus === "VERIFIED";
+  const verified = Boolean(user?.identityCleared);
   const listings = data?.listings ?? [];
 
   return (
     <Page
       title="Marketplace"
-      intro="Properties in Lagos and Abuja. Every lister's identity and every property's documents are checked by RENTrust before a listing goes live."
+      intro="Properties in Lagos and Abuja. RENTrust checks every property's ownership or authority documents before a listing goes live."
     >
       {!verified && (
         <p className={styles.gate}>

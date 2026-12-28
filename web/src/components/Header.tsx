@@ -1,5 +1,5 @@
 import { Link } from "react-router";
-import { WAITLIST_ID, nav } from "../content";
+import { nav } from "../content";
 import button from "./Button.module.css";
 import Logo from "./Logo";
 import styles from "./Header.module.css";
@@ -22,11 +22,11 @@ export default function Header() {
           <Link to="/login" className={`${button.button} ${button.outline} ${button.small}`}>
             Sign in
           </Link>
-          <a href={`#${WAITLIST_ID}`} className={`${button.button} ${button.small}`}>
+          <Link to="/signup" className={`${button.button} ${button.small}`}>
             <span>
-              Join <span className={styles.the}>the </span>waitlist
+              Create <span className={styles.the}>an </span>account
             </span>
-          </a>
+          </Link>
         </div>
       </div>
     </header>

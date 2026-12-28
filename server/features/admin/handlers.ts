@@ -1,4 +1,5 @@
 import type { Request, Response } from "express";
+import { identityCleared } from "../../shared/identity";
 import type { ListingStatus, VerificationStatus } from "../../generated/prisma/client";
 import { audit } from "../../shared/audit";
 import { prisma } from "../../shared/db";
@@ -6,6 +7,7 @@ import { badRequest, conflict, notFound } from "../../shared/errors";
 import { listingRef, personName } from "../../shared/format";
 import { idParam, note as noteInput, oneOf } from "../../shared/input";
 import { notify } from "../../shared/notify";
+import { privateFiles } from "../../shared/privateFiles";
 import { toast } from "../../shared/toast";
 import { roleNames } from "../auth/users";
 import { photoOrder, setListingStatus, toPhotos } from "../properties/listing";
@@ -19,18 +21,21 @@ const person = (u: { id: string; email: string; userType: string; profile: unkno
   email: u.email,
   userType: u.userType,
   kycStatus: u.kycStatus,
+  identityCleared: identityCleared(u),
 });
 
 export async function overview(_req: Request, res: Response) {
-  const [peopleChecks, propertyChecks, listings, awaiting, users, live] = await Promise.all([
+  const [peopleChecks, propertyChecks, listings, awaiting, users, live, officers, inspections] = await Promise.all([
     prisma.verification.count({ where: { status: "PENDING", subjectType: "USER" } }),
     prisma.verification.count({ where: { status: "PENDING", subjectType: "PROPERTY" } }),
     prisma.listing.count({ where: { status: "PENDING_REVIEW" } }),
     prisma.interest.count({ where: { status: { in: ["REPORT_READY", "AWAITING_DECISION"] } } }),
     prisma.user.count(),
     prisma.listing.count({ where: { status: "LIVE" } }),
+    prisma.officerApplication.count({ where: { status: "PENDING" } }),
+    prisma.inspection.count({ where: { status: "REQUESTED" } }),
   ]);
-  res.json({ peopleChecks, propertyChecks, listings, awaiting, users, live });
+  res.json({ peopleChecks, propertyChecks, listings, awaiting, users, live, officers, inspections });
 }
 
 export async function verifications(req: Request, res: Response) {
@@ -45,7 +50,7 @@ export async function verifications(req: Request, res: Response) {
   const propertyIds = rows.filter((r) => r.subjectType === "PROPERTY").map((r) => r.subjectId);
   const properties = await prisma.property.findMany({ where: { id: { in: propertyIds } }, include: { listing: true } });
   res.json({
-    verifications: rows.map((v) => {
+    verifications: await Promise.all(rows.map(async (v) => {
       const p = properties.find((x) => x.id === v.subjectId);
       return {
         id: v.id,
@@ -68,8 +73,10 @@ export async function verifications(req: Request, res: Response) {
           ref: p.listing ? listingRef(p.listing.ref) : null,
           listedAs: p.listedAs,
         },
+        // The uploaded ownership or mandate documents, as links that expire in a few minutes.
+        documents: p ? await privateFiles("PROPERTY_EVIDENCE", p.id) : [],
       };
-    }),
+    })),
   });
 }
 
@@ -178,7 +185,7 @@ function moderationResult(
   switch (action) {
     case "APPROVE":
       if (listing.status !== "PENDING_REVIEW") throw conflict("Only listings waiting for review can be approved");
-      if (listing.property.lister.kycStatus !== "VERIFIED") throw conflict("The lister's own identity check isn't verified yet");
+      if (!identityCleared(listing.property.lister)) throw conflict("The lister's own identity check isn't verified yet");
       if (listing.property.verificationStatus !== "VERIFIED") throw conflict("Verify the property documents first (Checks tab)");
       return "LIVE";
     case "REJECT":
@@ -241,9 +248,18 @@ export async function users(req: Request, res: Response) {
     orderBy: { createdAt: "desc" },
     take: 200,
   });
+  // Self-employed renters' business documents, so staff can open them from the list.
+  const selfEmployed = rows.filter((u) => (u.profile as { work?: { status?: string } }).work?.status === "SELF_EMPLOYED");
+  const documents = new Map<string, { certificate: unknown; statusReport: unknown }>();
+  for (const u of selfEmployed) {
+    documents.set(u.id, { certificate: await privateFiles("BUSINESS_CERTIFICATE", u.id), statusReport: await privateFiles("STATUS_REPORT", u.id) });
+  }
   res.json({
     users: rows.map((u) => ({
       ...person(u),
+      // Work details, including whether the work email is on a free provider (staff only).
+      work: (u.profile as { work?: unknown }).work ?? null,
+      workDocuments: documents.get(u.id) ?? null,
       phone: u.phone,
       status: u.status,
       roles: roleNames(u),

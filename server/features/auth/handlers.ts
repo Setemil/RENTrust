@@ -3,6 +3,7 @@ import type { Request, Response } from "express";
 import { audit } from "../../shared/audit";
 import { signToken } from "../../shared/auth";
 import { prisma } from "../../shared/db";
+import { storedPhone } from "../../shared/format";
 import { sendEmail } from "../../shared/email";
 import { emailConnected, env } from "../../shared/env";
 import { badRequest, conflict, forbidden, unauthorized } from "../../shared/errors";
@@ -33,8 +34,8 @@ export async function register(req: Request, res: Response) {
   const body = req.body ?? {};
   const email = str(body.email, "Email", { max: 200 }).toLowerCase();
   if (!EMAIL_RE.test(email)) throw badRequest("A valid email is required");
-  const phone = str(body.phone, "Phone number", { max: 20 });
-  if (phone.length < 7) throw badRequest("A valid phone number is required");
+  const phone = storedPhone(str(body.phone, "Phone number", { max: 30 }));
+  if (!phone) throw badRequest("Enter a Nigerian mobile number like 0803 123 4567, or an international number starting with +");
 
   const taken = await prisma.user.findFirst({ where: { OR: [{ email }, { phone }] }, select: { id: true } });
   if (taken) throw conflict("An account with that email or phone already exists");

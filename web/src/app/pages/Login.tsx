@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import button from "../../components/Button.module.css";
+import PageHead from "../../components/PageHead";
 import AuthLayout from "../AuthLayout";
 import { useAuth } from "../auth";
 import { Field, clearErrorOnInput, formStyles } from "../Form";
@@ -41,7 +42,7 @@ export default function Login() {
       blockTitle="Sign in"
       blockMeta="Account access"
     >
-      <title>Sign in | RENTrust</title>
+      <PageHead path="/login" />
       <form className={formStyles.form} onSubmit={handleSubmit} onInput={clearErrorOnInput(setErrors)} noValidate>
         {formError && (
           <p className={formStyles.alert} role="alert">

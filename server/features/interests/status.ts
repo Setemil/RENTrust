@@ -6,7 +6,7 @@ import { conflict } from "../../shared/errors";
 // The interest state machine:
 //
 //   INITIATED > TERMS_ACCEPTED > KYC_CONFIRMED > REPORT_REQUESTED > REPORT_READY
-//     > AWAITING_DECISION > APPROVED | REJECTED        (WITHDRAWN by the renter before a decision)
+//     > AWAITING_DECISION > APPROVED | REJECTED        (WITHDRAWN by the renter, before or after approval)
 //
 // Change an interest's status only with transitionInterest. It refuses stale changes and
 // writes the history and audit rows for you.

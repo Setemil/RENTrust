@@ -1,0 +1,259 @@
+/* The founders as two plates on the navy sheet: a portrait frame with registration ticks at its
+   corners, captioned like a drawing's title block. */
+
+/* The tab panels swipe in from the side; nothing on this sheet should scroll it sideways. */
+.sheet {
+  overflow-x: clip;
+}
+
+.founders {
+  margin-top: var(--space-5);
+}
+
+.founders > h3 {
+  margin-bottom: var(--space-4);
+  font-size: var(--text-xl);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.team {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-5);
+  max-width: 64rem;
+  margin-bottom: var(--space-5);
+}
+
+.person {
+  display: grid;
+  grid-template-columns: minmax(0, 13rem) minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.portrait {
+  position: relative;
+  aspect-ratio: 4 / 5;
+  margin: 0;
+  border: 1px solid var(--on-navy-soft);
+}
+
+/* Corner ticks, as on a plan's frame. */
+.portrait::before,
+.portrait::after {
+  content: "";
+  position: absolute;
+  width: 0.9rem;
+  height: 0.9rem;
+  border-color: var(--on-navy);
+  border-style: solid;
+  pointer-events: none;
+}
+
+.portrait::before {
+  top: -0.45rem;
+  left: -0.45rem;
+  border-width: var(--pen-heavy) 0 0 var(--pen-heavy);
+}
+
+.portrait::after {
+  right: -0.45rem;
+  bottom: -0.45rem;
+  border-width: 0 var(--pen-heavy) var(--pen-heavy) 0;
+}
+
+.portrait img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: grayscale(0.15);
+}
+
+.empty {
+  display: grid;
+  place-content: center;
+  gap: 0.4rem;
+  height: 100%;
+  text-align: center;
+  background-image: repeating-linear-gradient(-45deg, transparent 0 9px, color-mix(in srgb, var(--on-navy) 7%, transparent) 9px 10px);
+}
+
+.empty span:first-child {
+  font-size: var(--text-xl);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.empty span:last-child {
+  font-size: var(--text-sm);
+  color: var(--on-navy-soft);
+}
+
+.caption {
+  padding-top: 0.75rem;
+  border-top: var(--pen-heavy) solid var(--on-navy);
+}
+
+.caption h4 {
+  font-size: var(--text-lg);
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+}
+
+.role {
+  margin-top: 0.3rem;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--green-on-navy);
+}
+
+.credentials,
+.soon {
+  margin-top: 0.4rem;
+  font-size: var(--text-sm);
+  color: var(--on-navy-soft);
+}
+
+/* A row divided by thin rules (credentials, contact links). Each item stays whole, and a line only
+   breaks between items; the rule before the first item on each line falls outside the list's box
+   and is clipped. */
+.divided {
+  display: flex;
+  flex-wrap: wrap;
+  margin-left: -0.5rem;
+  overflow: hidden;
+}
+
+.divided li {
+  margin-left: -1px;
+  padding-inline: 0.5rem;
+  border-left: 1px solid var(--on-navy-soft);
+  white-space: nowrap;
+}
+
+/* Portfolio and email, quieter than "Read full bio" above them. */
+.links {
+  margin-top: 0.6rem;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.links a {
+  color: var(--on-navy);
+}
+
+.links a:hover {
+  color: var(--green-on-navy);
+}
+
+.links a:focus-visible {
+  outline-color: var(--green-on-navy);
+}
+
+/* "Read full bio": a text link with a drawn arrow that steps forward on hover. */
+.more {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: var(--space-2);
+  font-weight: 700;
+  color: var(--on-navy);
+}
+
+.more::after {
+  content: "";
+  width: 0.45rem;
+  height: 0.45rem;
+  border-top: var(--pen-heavy) solid currentColor;
+  border-right: var(--pen-heavy) solid currentColor;
+  transform: rotate(45deg);
+  transition: transform 0.2s var(--ease-out);
+}
+
+.more:hover::after {
+  transform: translateX(3px) rotate(45deg);
+}
+
+.more:focus-visible {
+  outline-color: var(--green-on-navy);
+}
+
+.join {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  padding-top: var(--space-3);
+  border-top: 1px solid color-mix(in srgb, var(--on-navy) 25%, transparent);
+}
+
+.join p {
+  max-width: 34rem;
+  font-size: var(--text-lg);
+  line-height: 1.45;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+/* Buttons on the navy sheet: the main one in film, the other in outline. */
+.light {
+  background: var(--on-navy);
+  border-color: var(--on-navy);
+  color: var(--navy);
+}
+
+.light:hover {
+  background: var(--green-on-navy);
+  border-color: var(--green-on-navy);
+  color: var(--navy);
+}
+
+.ghost {
+  background: transparent;
+  border-color: var(--on-navy-soft);
+  color: var(--on-navy);
+}
+
+.ghost:hover {
+  background: var(--on-navy);
+  border-color: var(--on-navy);
+  color: var(--navy);
+}
+
+.light:focus-visible,
+.ghost:focus-visible {
+  outline: var(--pen-heavy) solid var(--green-on-navy);
+  outline-offset: 3px;
+}
+
+@media (max-width: 1000px) {
+  .team {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+}
+
+@media (max-width: 520px) {
+  .person {
+    grid-template-columns: minmax(0, 9rem) minmax(0, 1fr);
+    gap: var(--space-2);
+  }
+}
+
+@media (max-width: 380px) {
+  .person {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .portrait {
+    max-width: 12rem;
+  }
+}

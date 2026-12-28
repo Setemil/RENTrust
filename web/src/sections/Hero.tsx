@@ -1,5 +1,6 @@
 import { useRef, type RefObject } from "react";
-import { WAITLIST_ID, hero } from "../content";
+import { Link } from "react-router";
+import { hero } from "../content";
 import button from "../components/Button.module.css";
 import ParcelPlan from "../components/plan/ParcelPlan";
 import Sheet, { type SheetInfo } from "../components/Sheet";
@@ -43,9 +44,9 @@ export default function Hero({ sheet }: { sheet: SheetInfo }) {
             <p className={styles.slogan}>{hero.slogan}</p>
             <p>{hero.body}</p>
             <div className={styles.actions}>
-              <a href={`#${WAITLIST_ID}`} className={button.button}>
-                Join the waitlist
-              </a>
+              <Link to="/signup" className={button.button}>
+                Create an account
+              </Link>
               <a href="#steps" className={`${button.button} ${button.outline}`}>
                 See how it works
               </a>

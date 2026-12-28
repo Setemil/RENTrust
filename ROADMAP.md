@@ -6,9 +6,9 @@ Status key: `[x]` done, `[~]` in progress, `[ ]` not started.
 
 ## Where we are
 
-Built: auth and roles, a gated marketplace, email and phone OTP, consents, KYC/KYB submission with admin review, properties and listings with moderation, versioned landlord terms, show interest, a simulated character report, the landlord's decision, in-app notifications, an admin console and an audit log.
+Built: auth and roles, a gated marketplace, email and phone OTP, consents, KYC/KYB submission with admin review, properties and listings with moderation, versioned landlord terms, show interest with a one-sentence introduction to the landlord, the landlord's decision, Dojah identity and CAC checks, private document uploads, GPS-pinned properties with a code and QR code, inspection officers and inspections, in-app and email notifications, a separate staff site and an audit log.
 
-Not built: inspection, messaging, agreements, payments, tenancy and rent management, legal recovery. Email, SMS, KYC and the character report are simulated.
+Not built: messaging, agreements, payments, tenancy and rent management, legal recovery. Phone codes wait on the Termii sender ID ("coming soon" until then); SMS notifications are simulated.
 
 ## What Batch 1 has to prove
 

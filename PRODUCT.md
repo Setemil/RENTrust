@@ -13,7 +13,7 @@ web
 
 ## Product Purpose
 
-RENTrust is a verified, account-gated rental marketplace run by RENTrust Nigeria Limited. Everyone in the deal is checked: renters (KYC/KYB), landlords and agents (identity plus ownership or mandate), and each property separately. The platform carries a rental from search through landlord approval, a supervised inspection, a lawyer-reviewed agreement and licensed payment settlement, then on into rent management.
+RENTrust is a verified, account-gated rental marketplace run by RENTrust Tech Ltd. Everyone in the deal is checked: renters (KYC/KYB), landlords and agents (identity plus ownership or mandate), and each property separately. The platform carries a rental from search through landlord approval, a supervised inspection, a lawyer-reviewed agreement and licensed payment settlement, then on into rent management.
 
 Success: a renter finds and secures a place without being scammed; a landlord fills a property with a tenant they had the chance to assess, and gets paid on schedule.
 
@@ -26,7 +26,7 @@ Not a listings portal. RENTrust is transaction and tenancy infrastructure built 
 ## Operating Context
 
 - Launch markets: **Lagos and Abuja**.
-- The platform is **not live yet**. The landing page's main action is joining a waitlist (an email link today, a form later).
+- The platform is in **public testing** on staging. The landing page's main action is creating an account; there is no waitlist.
 - Inspection officers are assigned by RENTrust, not chosen by either party.
 - Payments go through a licensed payment/settlement provider that splits funds between the landlord and the RENTrust fee. RENTrust never holds rent informally.
 - Legal recovery is routed to qualified legal practitioners; the software itself never evicts anyone.
@@ -36,7 +36,7 @@ Not a listings portal. RENTrust is transaction and tenancy infrastructure built 
 - Full specification: `RENTrust_Developer_Architecture_Business_Model_Workflow.docx`.
 - Existing stack: `web/` (Vite, React, TypeScript), `server/` (Express 5, Prisma, PostgreSQL).
 - Character reports are sensitive: never sent by SMS or in email bodies, minimum data shown to landlords, every access logged.
-- Undecided: pricing amounts, the character-report provider, the payment provider, and the waitlist form backend. Do not state any of these.
+- Undecided: pricing amounts and the payment provider. Do not state either.
 
 ## Brand Commitments
 

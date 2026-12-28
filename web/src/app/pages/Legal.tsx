@@ -1,7 +1,7 @@
-import { useEffect } from "react";
 import { Link, NavLink } from "react-router";
 import button from "../../components/Button.module.css";
 import Logo from "../../components/Logo";
+import PageHead from "../../components/PageHead";
 import { type LegalDocument, type LegalSection, legalDocuments } from "../../legal/documents";
 import { useAuth } from "../auth";
 import shell from "../AppShell.module.css";
@@ -71,14 +71,6 @@ export default function Legal({ doc }: { doc: LegalDocument }) {
   const { user } = useAuth();
   const other = legalDocuments.find((d) => d.slug !== doc.slug)!;
 
-  useEffect(() => {
-    const before = document.title;
-    document.title = `${doc.title} · RENTrust`;
-    return () => {
-      document.title = before;
-    };
-  }, [doc.title]);
-
   const facts = [
     { label: "Company", value: doc.company },
     { label: "Version", value: doc.version },
@@ -88,6 +80,7 @@ export default function Legal({ doc }: { doc: LegalDocument }) {
 
   return (
     <div className={shell.app}>
+      <PageHead path={doc.path} />
       <header className={shell.header}>
         <div className={shell.inner}>
           <Link to="/" className={shell.home} aria-label="RENTrust home">

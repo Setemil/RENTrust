@@ -16,6 +16,11 @@ export function requestContext(): RequestContext | undefined {
   return storage.getStore();
 }
 
+// For scripts outside a request (the seed), so the audit rows they write still say where they came from.
+export function runWithContext<T>(context: RequestContext, fn: () => Promise<T>) {
+  return storage.run(context, fn);
+}
+
 // Accept a caller's X-Request-Id (from a proxy or the web app) when it looks safe, otherwise mint one.
 const SAFE_ID = /^[A-Za-z0-9._:-]{8,64}$/;
 

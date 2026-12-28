@@ -17,7 +17,9 @@ app.set("trust proxy", env.trustProxy);
 app.use(withRequestContext);
 app.use(logRequests);
 app.use(helmet());
-app.use(cors({ origin: env.clientUrl, credentials: true, exposedHeaders: ["X-Request-Id"] }));
+app.use(cors({ origin: [env.clientUrl, env.adminUrl], credentials: true, exposedHeaders: ["X-Request-Id"] }));
+// The identity check carries a selfie, so it alone may send a larger body.
+app.use("/api/v1/account/verification", express.json({ limit: "2mb" }));
 app.use(express.json({ limit: "100kb" }));
 // A ceiling for every visitor. The routes people could abuse (login, sign-up, codes, password
 // reset) have tighter limits of their own.

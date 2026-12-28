@@ -1,3 +1,5 @@
+import { identityCleared } from "../../shared/identity";
+import { randomInt } from "node:crypto";
 import type { ListingStatus, Prisma } from "../../generated/prisma/client";
 import { photoUrls } from "../../shared/cloudinary";
 import { audit } from "../../shared/audit";
@@ -9,6 +11,21 @@ import { int, oneOf, str } from "../../shared/input";
 // (toMarketListing), and the one way to change a listing's status (setListingStatus).
 
 export const STATES = ["Lagos", "FCT Abuja"] as const;
+
+// Crockford's base32: no I, L, O or U, so a code read aloud or off a sign can't be misread.
+const CODE_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+
+// A property's unique code, like RT-7KQ2-9XHM. Random, so codes can't be guessed in sequence.
+export function newPropertyCode() {
+  const pick = () => Array.from({ length: 4 }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join("");
+  return `RT-${pick()}-${pick()}`;
+}
+
+// Where a property stands on the map, as listings show it: pinned by the lister's phone, and
+// confirmed once an inspection officer checks in on the spot.
+export function locationPart(property: { lat: number | null; pinnedAt: Date | null; pinAccuracyM: number | null; locationVerifiedAt: Date | null }) {
+  return { pinned: property.lat !== null, pinnedAt: property.pinnedAt, accuracyM: property.pinAccuracyM, confirmedAt: property.locationVerifiedAt };
+}
 export const PROPERTY_TYPES = ["RESIDENTIAL", "SHORT_LET", "OFFICE"] as const;
 export const FURNISHING = ["UNFURNISHED", "SEMI_FURNISHED", "FURNISHED"] as const;
 export const RENT_PERIODS = ["YEAR", "MONTH", "NIGHT"] as const;
@@ -59,6 +76,7 @@ export function parseProperty(body: any) {
     bedrooms: int(body.bedrooms, "Bedrooms", { max: 50 })!,
     bathrooms: int(body.bathrooms, "Bathrooms", { max: 50 })!,
     sizeSqm: int(body.sizeSqm, "Size", { min: 1, max: 1_000_000, optional: true }),
+    maxOccupants: int(body.maxOccupants, "Maximum number of people", { min: 1, max: 100, optional: true }),
     furnishing: oneOf(body.furnishing, "Furnishing", FURNISHING),
     amenities: amenities.map((a: unknown) => str(a, "Amenity", { max: 60 })),
     description: str(body.description, "Description", { max: 3000, optional: true }),
@@ -110,7 +128,7 @@ export function isRemoved(listing: ListingWithProperty) {
 // identity is verified; the lister is shown by name and check status only.
 export function toMarketListing(listing: ListingWithProperty, viewer: { kycStatus: string }) {
   const { property } = listing;
-  const canSeeAddress = viewer.kycStatus === "VERIFIED";
+  const canSeeAddress = identityCleared(viewer);
   return {
     id: listing.id,
     ref: listingRef(listing.ref),
@@ -133,10 +151,13 @@ export function toMarketListing(listing: ListingWithProperty, viewer: { kycStatu
       bedrooms: property.bedrooms,
       bathrooms: property.bathrooms,
       sizeSqm: property.sizeSqm,
+      maxOccupants: property.maxOccupants,
       furnishing: property.furnishing,
       amenities: property.amenities,
       description: property.description,
       verificationStatus: property.verificationStatus,
+      code: property.code,
+      location: locationPart(property),
     },
     lister: {
       name: personName(property.lister),
