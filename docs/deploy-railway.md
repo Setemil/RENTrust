@@ -186,6 +186,19 @@ v=DMARC1; p=none; rua=mailto:contact@rentrust.ng
 
 `p=none` only reports. Once both Zoho and Resend mail passes, tighten it to `p=quarantine`.
 
+## 9. Search engines
+
+Each public page's title, description and share tags live in `web/src/seo.ts`. `npm run build` turns that list into one HTML file per page, `sitemap.xml` and `robots.txt`. Every other address, all of staging and the staff site are served with `noindex`.
+
+After a release reaches production, once:
+
+1. In [Google Search Console](https://search.google.com/search-console), add `rentrust.ng` as a **Domain** property and put the TXT record it shows in Cloudflare → **DNS**.
+2. Under **Sitemaps**, submit `https://rentrust.ng/sitemap.xml`.
+3. Under **URL Inspection**, enter `https://rentrust.ng/` and choose **Request indexing**.
+4. In [Bing Webmaster Tools](https://www.bing.com/webmasters), import the site from Search Console.
+
+The share image is `web/public/brand/rentrust-share.png` (1200 × 630). WhatsApp and Facebook remember old previews; Facebook's [Sharing Debugger](https://developers.facebook.com/tools/debug/) refreshes them.
+
 ## Before inviting external testers
 
 - [ ] **Resend domain verified** ([section 8](#8-email)). Until then Resend only delivers to your own Resend account's address.

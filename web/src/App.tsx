@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import Footer from "./components/Footer";
 import Header from "./components/Header";
+import PageHead from "./components/PageHead";
 import Checks from "./sections/Checks";
 import About from "./sections/About";
 import Hero from "./sections/Hero";
@@ -28,6 +29,7 @@ export default function App() {
 
   return (
     <>
+      <PageHead path="/" />
       <Header />
       <main>
         {sheets.map(({ Section, scale }, i) => (

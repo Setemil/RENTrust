@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router";
 import button from "../../components/Button.module.css";
+import PageHead from "../../components/PageHead";
 import type { RegisterInput } from "../api";
 import AuthLayout from "../AuthLayout";
 import { useAuth } from "../auth";
@@ -103,7 +104,7 @@ export default function Signup() {
       blockTitle="Sign up"
       blockMeta="New account"
     >
-      <title>Create an account | RENTrust</title>
+      <PageHead path="/signup" />
       <form className={formStyles.form} onSubmit={handleSubmit} onInput={clearErrorOnInput(setErrors)} noValidate>
         {formError && (
           <p className={formStyles.alert} role="alert">
