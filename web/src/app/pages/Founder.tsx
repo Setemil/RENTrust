@@ -3,6 +3,7 @@ import { Link, Navigate, useParams } from "react-router";
 import button from "../../components/Button.module.css";
 import ExternalArrow from "../../components/ExternalArrow";
 import Logo from "../../components/Logo";
+import PageHead from "../../components/PageHead";
 import { team } from "../../content";
 import shell from "../AppShell.module.css";
 import styles from "./Founder.module.css";
@@ -13,21 +14,16 @@ export default function Founder() {
   const { slug } = useParams();
   const person = team.find((p) => p.slug === slug && p.bio.length > 0);
 
+  // Arriving from the bottom of the landing page, start at the top of the bio.
   useEffect(() => {
-    if (!person) return;
-    const before = document.title;
-    document.title = `${person.name} · RENTrust`;
-    // Arriving from the bottom of the landing page, start at the top of the bio.
-    window.scrollTo(0, 0);
-    return () => {
-      document.title = before;
-    };
+    if (person) window.scrollTo(0, 0);
   }, [person]);
 
   if (!person) return <Navigate to="/" replace />;
 
   return (
     <div className={shell.app}>
+      <PageHead path={`/team/${person.slug}`} />
       <header className={shell.header}>
         <div className={shell.inner}>
           <Link to="/" className={shell.home} aria-label="RENTrust home">

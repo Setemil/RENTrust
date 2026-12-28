@@ -54,6 +54,15 @@
         "cd web && VITE_API_URL=http://localhost:5097/api/v1 VITE_ADMIN_URL=http://localhost:5177 VITE_MAIN_URL=http://localhost:5176 npx vite --config vite.admin.config.ts --port 5177 --strictPort"
       ],
       "port": 5177
+    },
+    {
+      "name": "web-built",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd web && npm run build && npm start"
+      ],
+      "port": 4173
     }
   ]
 }
