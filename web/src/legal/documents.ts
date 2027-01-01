@@ -41,7 +41,7 @@ export const terms: LegalDocument = {
   path: "/terms",
   title: "Terms of Use",
   fullTitle: "Platform Terms of Use & User Service Agreement",
-  company: "RENTrust Technology Ltd",
+  company: "RENTrust Tech Ltd",
   version: "2.1",
   effective: "October 2026",
   facts: [{ label: "Jurisdiction", value: "Federal Republic of Nigeria" }],
@@ -54,12 +54,12 @@ export const terms: LegalDocument = {
       number: 1,
       heading: "Introduction & Binding Agreement",
       intro:
-        'Welcome to RENTrust Technology Ltd ("RENTrust", "Company", "We", "Us", or "Our"). These Terms of Use govern your access to and use of our digital property ecosystem, web applications, mobile platforms, and related tech infrastructure (collectively, the "Platform"). These terms constitute a legally binding agreement between RENTrust Technology Ltd and any individual or corporate entity accessing or using the Platform as a Landlord, Property Owner, Agent, Prospective Tenant, or Guest ("User", "You").',
+        'Welcome to RENTrust Tech Ltd ("RENTrust", "Company", "We", "Us", or "Our"). These Terms of Use govern your access to and use of our digital property ecosystem, web applications, mobile platforms, and related tech infrastructure (collectively, the "Platform"). These terms constitute a legally binding agreement between RENTrust Tech Ltd and any individual or corporate entity accessing or using the Platform as a Landlord, Property Owner, Agent, Prospective Tenant, or Guest ("User", "You").',
     },
     {
       number: 2,
       heading: "Platform Identity & Scope of Services",
-      intro: "RENTrust Technology Ltd operates a digital real estate marketplace and transaction facilitation engine. Our Platform enables:",
+      intro: "RENTrust Tech Ltd operates a digital real estate marketplace and transaction facilitation engine. Our Platform enables:",
       items: [
         {
           label: "Landlords and Authorized Agents",
@@ -106,7 +106,7 @@ export const terms: LegalDocument = {
     {
       number: 5,
       heading: "Commercial Model, Fees & Automated Payment Splits",
-      intro: "By utilizing the Platform, Users agree to the commercial fee and payment schedule operating on RENTrust Technology Ltd platforms:",
+      intro: "By utilizing the Platform, Users agree to the commercial fee and payment schedule operating on RENTrust Tech Ltd platforms:",
       items: [
         {
           label: "Upfront Listing Fees (Landlords & Agents)",
@@ -173,13 +173,13 @@ export const terms: LegalDocument = {
       number: 9,
       heading: "Intellectual Property Rights",
       intro:
-        "All software, user interface designs, trademarks, logos, system algorithms, tenancy document engines, and content on RENTrust Technology Platforms are the exclusive intellectual property of RENTrust Technology Ltd. Users are granted a limited, non-exclusive, non-transferable license to access the Platform solely for intended tenancy transactions.",
+        "All software, user interface designs, trademarks, logos, system algorithms, tenancy document engines, and content on RENTrust Technology Platforms are the exclusive intellectual property of RENTrust Tech Ltd. Users are granted a limited, non-exclusive, non-transferable license to access the Platform solely for intended tenancy transactions.",
     },
     {
       number: 10,
       heading: "Limitation of Liability & Disclaimers",
       intro:
-        "To the maximum extent permitted by Nigerian law, RENTrust Technology Ltd, its directors, employees, and software providers shall not be liable for any indirect, incidental, consequential, or punitive damages arising from:",
+        "To the maximum extent permitted by Nigerian law, RENTrust Tech Ltd, its directors, employees, and software providers shall not be liable for any indirect, incidental, consequential, or punitive damages arising from:",
       items: [
         { text: "Physical property defects, tenant-landlord disputes, structural damage, or breach of tenancy covenants by either party." },
         { text: "Interruption, downtime, or network failures experienced by integrated third-party PSP gateways or hosting providers." },
@@ -207,7 +207,7 @@ export const privacy: LegalDocument = {
   path: "/privacy",
   title: "Privacy Policy",
   fullTitle: "Platform Privacy Policy & Data Protection Notice",
-  company: "RENTrust Technology Ltd",
+  company: "RENTrust Tech Ltd",
   version: "2.1",
   effective: "October 2026",
   facts: [{ label: "Compliance", value: "NDPA 2023 / NDPR" }],
@@ -220,7 +220,7 @@ export const privacy: LegalDocument = {
       number: 1,
       heading: "Introduction & Statutory Compliance",
       intro:
-        'RENTrust Technology Ltd ("RENTrust", "We", "Us", or "Our") is committed to protecting the privacy and personal data of all users ("You", "Data Subject"), including Landlords, Property Agents, Tenants, and Visitors. This Privacy Policy sets out how we collect, use, process, store, and safeguard your personal information in accordance with the Nigeria Data Protection Act 2023 (NDPA), the Nigeria Data Protection Regulation (NDPR), and other applicable legal frameworks governing data privacy.',
+        'RENTrust Tech Ltd ("RENTrust", "We", "Us", or "Our") is committed to protecting the privacy and personal data of all users ("You", "Data Subject"), including Landlords, Property Agents, Tenants, and Visitors. This Privacy Policy sets out how we collect, use, process, store, and safeguard your personal information in accordance with the Nigeria Data Protection Act 2023 (NDPA), the Nigeria Data Protection Regulation (NDPR), and other applicable legal frameworks governing data privacy.',
     },
     {
       number: 2,
@@ -368,16 +368,16 @@ export const privacy: LegalDocument = {
       number: 10,
       heading: "Policy Updates & Contact Details",
       intro:
-        "RENTrust Technology Ltd reserves the right to update this Privacy Policy periodically to reflect legal or technological changes. Material changes will be communicated via platform notifications or registered email addresses.",
+        "RENTrust Tech Ltd reserves the right to update this Privacy Policy periodically to reflect legal or technological changes. Material changes will be communicated via platform notifications or registered email addresses.",
     },
   ],
   closing: {
     title: "Data Protection Officer (DPO) Contact Information",
     lines: [
       "For questions, data access requests, or privacy complaints under the NDPA, please contact our Data Protection Office at:",
-      "RENTrust Technology Ltd — Data Protection Office",
+      "RENTrust Tech Ltd — Data Protection Office",
       "Email: privacy@rentrust.ng | dpo@rentrust.ng",
-      "Address: Corporate Secretariat, RENTrust Technology Ltd, Victoria Island, Lagos, Nigeria.",
+      "Address: Corporate Secretariat, RENTrust Tech Ltd, Victoria Island, Lagos, Nigeria.",
     ],
   },
   pdf: "/legal/rentrust-privacy-policy-v2.1.pdf",

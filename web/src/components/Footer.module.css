@@ -12,20 +12,31 @@
   margin-inline: auto;
 }
 
-.inner a {
+.contact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
   margin-left: auto;
   font-weight: 600;
 }
 
 .legal {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-4);
   flex-basis: 100%;
   padding-top: var(--space-2);
   border-top: 1px solid var(--rule);
   color: var(--navy-soft);
 }
 
+.legal address {
+  font-style: normal;
+}
+
 @media (max-width: 560px) {
-  .inner a {
+  .contact {
     margin-left: 0;
   }
 }

@@ -1,4 +1,7 @@
 export const CONTACT_EMAIL = "contact@rentrust.ng";
+export const CONTACT_PHONE = "+234 812 227 2875";
+// The registered address, as on the company's CAC record.
+export const BUSINESS_ADDRESS = "Plot 105, Marwa Bus Stop, Lekki, Lagos State, Nigeria";
 
 export const nav = [
   { href: "#checks", label: "How we check" },
